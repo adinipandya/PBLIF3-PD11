@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Import semua model agar Alembic mengenali metadata
 from app.models import Base  # noqa: F401 — semua model diimpor via __init__
-from app.core.config import get_settings
+from app.core.config import get_settings, normalize_database_url
 
 settings = get_settings()
 
@@ -26,7 +26,10 @@ settings = get_settings()
 config = context.config
 
 # Timpa sqlalchemy.url dengan nilai dari .env
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+config.set_main_option(
+    "sqlalchemy.url",
+    normalize_database_url(settings.DATABASE_URL).render_as_string(hide_password=False).replace("%", "%%"),
+)
 
 # Konfigurasi logging dari alembic.ini
 if config.config_file_name is not None:

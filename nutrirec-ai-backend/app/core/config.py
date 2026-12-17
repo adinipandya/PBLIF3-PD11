@@ -5,6 +5,21 @@ Konfigurasi aplikasi dibaca dari variabel lingkungan (.env).
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
+from sqlalchemy.engine import URL, make_url
+
+DEFAULT_ALLOWED_ORIGINS = (
+    "http://localhost:3000,http://127.0.0.1:5500,"
+    "http://127.0.0.1:8001,http://localhost:8001,"
+    "http://127.0.0.1:8002,http://localhost:8002"
+)
+
+
+def normalize_database_url(value: str) -> URL:
+    """Use the installed PyMySQL driver for Railway's mysql:// URLs."""
+    url = make_url(value)
+    if url.drivername == "mysql":
+        return url.set(drivername="mysql+pymysql")
+    return url
 
 
 class Settings(BaseSettings):
@@ -22,12 +37,23 @@ class Settings(BaseSettings):
     # ── Metadata aplikasi ─────────────────────────────────────────────────
     APP_ENV: str = "development"
     DEBUG: bool = True
+    PORT: int = 8000
+    DEMO_MODE: bool = False
+
+    # Required for API access in deployment. Kept optional in local development.
+    API_ACCESS_TOKEN: str | None = None
 
     # ── CORS ──────────────────────────────────────────────────────────────
-    ALLOWED_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:5500,http://127.0.0.1:8001,http://localhost:8001"
+    ALLOWED_ORIGINS: str = DEFAULT_ALLOWED_ORIGINS
 
     # ── Versi dataset yang aktif ──────────────────────────────────────────
-    DATASET_VERSION: str = "fix-PD11-R1"
+    DATASET_VERSION: str = "food-v2-demo-PD11-R2"
+
+    # Hybrid model profiles are opt-in. Keep the historical API artifact as
+    # default until a candidate has passed isolated integration tests.
+    HYBRID_MODEL_PROFILE: str = "legacy"
+    HYBRID_MODEL_CANDIDATE_DIR: str | None = None
+    HYBRID_CBF_FALLBACK: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",

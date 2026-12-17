@@ -37,8 +37,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins_list,
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-API-Key", "X-Session-ID"],
 )
 
 # ── Router API ────────────────────────────────────────────────────────────────
@@ -49,7 +49,7 @@ app.include_router(api_v1_router)
 
 @app.get("/health", tags=["Sistem"], summary="Status aplikasi")
 def health_check():
-    """Mengembalikan status aplikasi. Tidak memeriksa database."""
+    """Mengembalikan status aplikasi. Tidak memeriksa database atau model."""
     return {
         "status": "ok",
         "aplikasi": "NutriRec AI Backend",
