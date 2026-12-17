@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.core.config import get_settings
 from app.schemas.personalisasi import PermintaanPersonalisasi
 from app.schemas.rekomendasi import HasilRekomendasiResponse, KandidatRekomendasiResponse
 from app.models.riwayat_rekomendasi import RiwayatRekomendasi
@@ -81,6 +82,12 @@ def rekomendasi_content_based(
         kandidat=items,
         pesan_kosong=None if items else KONDISI_TIDAK_KOSONG_MSG,
     )
+    settings = get_settings()
+    if settings.APP_ENV.strip().lower() == "demo" and settings.DEMO_MODE:
+        hasil.peringatan = (
+            "MODE DEMO: catatan alergen yang belum diverifikasi dapat ditampilkan. "
+            "Hasil bukan pernyataan bebas alergen, aman dikonsumsi, atau saran medis."
+        )
 
     # Riwayat bersifat anonim dan hanya dicatat jika kiosk mengirim ID sesi.
     if x_session_id is not None:

@@ -13,8 +13,17 @@ cryptography==42.0.8      # dibutuhkan pymysql untuk auth plugin mysql_native_pa
 # Impor data Excel
 openpyxl==3.1.5
 
+# Audit dataset offline
+pandas==3.0.0
+python-dateutil==4.0.0
+tzdata==2026.6
+
 # Eksperimen ML offline
 scikit-learn==1.5.2
+# Keep the joblib/numpy/scipy runtime aligned with the saved model manifest.
+joblib==1.6.0
+numpy==2.4.6
+scipy==1.17.1
 
 # Testing
 pytest==8.2.2

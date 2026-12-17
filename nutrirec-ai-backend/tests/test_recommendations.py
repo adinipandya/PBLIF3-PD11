@@ -415,7 +415,7 @@ def test_rekomendasi_satu_dua_dan_maksimal_tiga_kandidat(
 def test_rekomendasi_tidak_menampilkan_nasi_putih_dan_mengisi_top3_dari_kandidat_lain(
     client: TestClient, db_session, seed_referensi
 ):
-    # ID 14 adalah Nasi Putih (Dijual Terpisah) pada Dataset Fix dan sengaja
+    # ID 14 adalah Nasi Putih (Dijual Terpisah) pada katalog aktif dan sengaja
     # diberi nilai protein tertinggi untuk memastikan pengecualian terjadi
     # sebelum pemeringkatan/Top 3.
     _buat_menu(db_session, 14, "Nasi Putih (Dijual Terpisah)", 400, 90, 10, 5, "Sedang")

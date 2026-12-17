@@ -88,5 +88,9 @@ class HasilRekomendasiResponse(BaseModel):
         default=None,
         description="Pesan ketika tidak ada kandidat yang lolos",
     )
+    peringatan: Optional[str] = Field(
+        default=None,
+        description="Peringatan keselamatan data katalog, terutama pada mode demo.",
+    )
 
     model_config = ConfigDict(from_attributes=True)
