@@ -16,6 +16,8 @@ env/
 
 # Variabel lingkungan - JANGAN COMMIT
 .env
+.env.*
+!.env.example
 
 # Alembic
 # (versi migrasi perlu di-commit, jangan abaikan seluruh folder)
@@ -33,6 +35,19 @@ models/*.h5
 # Data survei (sensitif)
 data/survei_*.csv
 data/raw/
+data/processed/
+data/survey_versions/
+data/experiments/
+data/candidate/
+data/survey_review/
+data/analysis/
+
+# Serialized model artifacts are private unless explicitly approved.
+*.joblib
+*.pkl
+*.pickle
+*.h5
+*.onnx
 
 # Log aplikasi
 *.log
@@ -56,4 +71,5 @@ htmlcov/
 # Jupyter
 .ipynb_checkpoints/
 *.ipynb
+!notebooks/NutriRec_AI_Phase5_Random_Forest.ipynb
 
