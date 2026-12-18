@@ -1,6 +1,10 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AiApiController;
+
+Route::get('/ai/reference-data', [AiApiController::class, 'referenceData']);
+Route::post('/ai/recommendations/hybrid', [AiApiController::class, 'recommendations']);
 
 Route::get('/', function () {
     return view('welcome');
