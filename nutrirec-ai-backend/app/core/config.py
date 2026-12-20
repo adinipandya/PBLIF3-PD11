@@ -31,7 +31,7 @@ class Settings(BaseSettings):
 
     # ── Koneksi database ──────────────────────────────────────────────────
     DATABASE_URL: str = (
-        "mysql+pymysql://nutrirec_user:password@localhost:3306/nutrirec_db"
+        "mysql+pymysql://nutrirec_user@localhost:3306/nutrirec_db"
     )
 
     # ── Metadata aplikasi ─────────────────────────────────────────────────
