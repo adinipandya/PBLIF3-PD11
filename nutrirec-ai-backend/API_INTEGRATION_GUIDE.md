@@ -24,8 +24,6 @@ Dokumen ini mengikuti OpenAPI yang diekspor dari source backend. Server deployme
 | GET | `/api/v1/foods/statistics` | Statistik katalog |
 | POST | `/api/v1/recommendations/content-based` | Rekomendasi CBF prototipe |
 | POST | `/api/v1/recommendations/hybrid` | Endpoint rekomendasi utama; CBF + Random Forest |
-| GET | `/api/v1/recommendation-history?session_id=<UUID>&limit=10` | Riwayat anonim per sesi kiosk |
-| DELETE | `/api/v1/recommendation-history?session_id=<UUID>` | Hapus riwayat sesi; jangan panggil dari halaman publik tanpa otorisasi aplikasi |
 
 Seluruh endpoint API v1 di atas dilindungi key ketika `APP_ENV=production`. `/health`, `/ready`, docs, dan OpenAPI dikecualikan agar health-check serta eksplorasi kontrak berjalan; responsnya tidak memuat data survei.
 

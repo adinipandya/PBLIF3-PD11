@@ -146,39 +146,15 @@
         "summary": "Rekomendasi konten (content-based) — mode prototipe",
         "description": "Filter alergi secara ketat, lalu urutkan maksimal 3 kandidat dengan skor kalori dan prioritas nutrisi. Skor CB adalah parameter awal prototipe, bukan probabilitas atau prediksi ML.",
         "operationId": "rekomendasi_content_based_api_v1_recommendations_content_based_post",
-        "security": [
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "X-Session-ID",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Session-Id"
-            }
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PermintaanPersonalisasi"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -201,7 +177,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
       }
     },
     "/api/v1/recommendations/hybrid": {
@@ -249,108 +230,6 @@
             "APIKeyHeader": []
           }
         ]
-      }
-    },
-    "/api/v1/recommendation-history": {
-      "get": {
-        "tags": [
-          "Riwayat Rekomendasi"
-        ],
-        "summary": "Riwayat rekomendasi sesi kiosk",
-        "operationId": "get_recommendation_history_api_v1_recommendation_history_get",
-        "security": [
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "session_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Session Id"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 50,
-              "minimum": 1,
-              "default": 10,
-              "title": "Limit"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Riwayat Rekomendasi"
-        ],
-        "summary": "Hapus seluruh riwayat sesi kiosk",
-        "operationId": "delete_recommendation_history_api_v1_recommendation_history_delete",
-        "security": [
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "session_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Session Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/health": {
@@ -574,6 +453,18 @@
             ],
             "title": "Pesan Kosong",
             "description": "Pesan ketika tidak ada kandidat yang lolos"
+          },
+          "peringatan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peringatan",
+            "description": "Peringatan keselamatan data katalog, terutama pada mode demo."
           }
         },
         "type": "object",

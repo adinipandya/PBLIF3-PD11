@@ -14,15 +14,13 @@ Kontrak mengikuti route FastAPI dan `openapi.json`. Base URL Phase 8 `http://127
 | GET `/api/v1/foods/statistics` | Tanpa parameter | Jumlah katalog, kelengkapan gizi, kategori, statistik status alergen | 200, 401, 503 | Dashboard/admin; bukan rekomendasi keamanan |
 | POST `/api/v1/recommendations/content-based` | `PermintaanPersonalisasi` | Mode prototipe, aturan, 0–3 kandidat dan skor CB | 200, 400, 422, 503, 401 | Alternatif CBF |
 | POST `/api/v1/recommendations/hybrid` | `PermintaanPersonalisasi` | Metadata model/dataset/metode/fallback, alpha, 0–3 kandidat, warning | 200, 400, 422, 503, 401, 500 | Hasil utama demo |
-| GET `/api/v1/recommendation-history?session_id=<UUID>&limit=10` | UUID wajib; limit 1–50, default 10 | Sesi, jumlah, daftar item riwayat | 200, 422, 401 | Opsional; hanya untuk sesi kiosk yang dikelola server |
-| DELETE `/api/v1/recommendation-history?session_id=<UUID>` | UUID wajib | `{session_id, deleted}` | 200, 422, 503, 401 | Hapus history sesi; jangan expose sebagai aksi publik tanpa kontrol aplikasi |
 
 Header request API v1: `X-API-Key: <secret>` untuk demo/production; POST juga
-memerlukan `Content-Type: application/json`. GET/DELETE history memakai query
-`session_id` UUID; GET menerima `limit` integer 1–50. Semua request JSON memiliki
-error envelope FastAPI `{ "detail": ... }`; jangan tampilkan internal stack.
+memerlukan `Content-Type: application/json`. Semua request JSON memiliki error
+envelope FastAPI `{ "detail": ... }`; jangan tampilkan internal stack. Versi
+terbaru tidak menyimpan rekomendasi; header legacy `X-Session-ID` diabaikan.
 
-Tidak ada endpoint terpisah untuk target/prioritas/alergen atau personalisasi: pilihan berasal dari `reference-data`, personalisasi dikirim dalam body rekomendasi. API tidak memiliki endpoint login, akun pengguna, atau klaim keamanan makanan. Demo mengikuti route yang sama, dengan kandidat model ditentukan environment; history tersedia namun bukan kebutuhan awal integrasi.
+Tidak ada endpoint terpisah untuk target/prioritas/alergen atau personalisasi: pilihan berasal dari `reference-data`, personalisasi dikirim dalam body rekomendasi. API tidak memiliki endpoint login, akun pengguna, atau klaim keamanan makanan. Demo mengikuti route yang sama, dengan kandidat model ditentukan environment; rekomendasi bersifat stateless.
 
 ## Request personalisasi
 
