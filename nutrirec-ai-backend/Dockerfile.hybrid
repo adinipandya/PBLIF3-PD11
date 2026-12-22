@@ -1,0 +1,57 @@
+# Build context: repository root, or the approved clean hybrid runtime root.
+# The deployment allowlist must provide deployment/hybrid/model_bundle and
+# deployment/catalog/Dataset_makanan.xlsx. Missing/invalid files fail startup.
+FROM python:3.11-slim
+
+# Apply available Debian security updates
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DEFAULT_TIMEOUT=300 \
+    PIP_RETRIES=5 \
+    HYBRID_MODEL_PROFILE=phase5_run_002 \
+    HYBRID_MODEL_CANDIDATE_DIR=/app/model_bundle \
+    HYBRID_CBF_FALLBACK=false
+
+WORKDIR /app/nutrirec-ai-backend
+COPY nutrirec-ai-backend/requirements-runtime.txt ./requirements-runtime.txt
+RUN python -m pip install --no-cache-dir pip==26.3.1
+
+RUN pip install --index-url=https://pypi.org/simple --no-cache-dir -r requirements-runtime.txt
+
+COPY nutrirec-ai-backend/alembic.ini ./alembic.ini
+COPY nutrirec-ai-backend/alembic/ ./alembic/
+COPY nutrirec-ai-backend/app/ ./app/
+COPY nutrirec-ai-backend/config/phase7/model_integration.json ./config/phase7/model_integration.json
+COPY nutrirec-ai-backend/scripts/deploy_entrypoint.py ./scripts/deploy_entrypoint.py
+COPY nutrirec-ai-backend/scripts/import_dataset.py ./scripts/import_dataset.py
+COPY nutrirec-ai-backend/scripts/prepare_survey.py ./scripts/prepare_survey.py
+COPY nutrirec-ai-backend/scripts/build_survey_candidate.py ./scripts/build_survey_candidate.py
+COPY nutrirec-ai-backend/scripts/prepare_ml_features.py ./scripts/prepare_ml_features.py
+COPY nutrirec-ai-backend/scripts/phase3_feature_preprocessing.py ./scripts/phase3_feature_preprocessing.py
+COPY nutrirec-ai-backend/scripts/prepare_ml_exploratory_split.py ./scripts/prepare_ml_exploratory_split.py
+COPY nutrirec-ai-backend/scripts/train_ml_exploratory.py ./scripts/train_ml_exploratory.py
+COPY nutrirec-ai-backend/scripts/demo_ml_exploratory.py ./scripts/demo_ml_exploratory.py
+COPY deployment/hybrid/model_bundle/ /app/model_bundle/
+COPY deployment/catalog/Dataset_makanan.xlsx /app/data/Dataset_makanan.xlsx
+COPY deployment/catalog/DatasetMakanan.csv /app/data/DatasetMakanan.csv
+
+# Run application as an unprivileged user
+RUN groupadd --gid 10001 nutrirec \
+    && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin nutrirec
+
+# Update setuptools and its bundled security dependencies
+RUN python -m pip install --no-cache-dir setuptools==84.2.1 \
+    && python -m pip check
+
+USER 10001:10001
+
+EXPOSE 8000
+CMD ["python", "scripts/deploy_entrypoint.py"]
