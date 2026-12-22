@@ -1,4 +1,3 @@
-const API = (import.meta.env?.VITE_NUTRIREC_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
 const REQUEST_TIMEOUT_MS = 30000;
 const KEY = 'nutrirec-session-v1';
 
@@ -12,11 +11,46 @@ export function makePayload(state) {
     return { status_alergi: state.status_alergi, alergen_ids: ids, target_kalori_id: target, prioritas_id: prioritas };
 }
 
+export function rankRecommendationCandidates(candidates) {
+    return candidates.map((candidate, index) => ({ candidate, rank: index + 1 }));
+}
+
+export function isValidHybridApiResponse(response) {
+    const finiteNumber = value => typeof value === 'number' && Number.isFinite(value);
+    if (!response || typeof response !== 'object' || Array.isArray(response)
+        || typeof response.versi_model !== 'string' || typeof response.versi_dataset !== 'string'
+        || typeof response.peringatan !== 'string'
+        || !Number.isInteger(response.jumlah_kandidat) || !Array.isArray(response.kandidat)
+        || response.jumlah_kandidat !== response.kandidat.length || response.kandidat.length > 3
+        || !finiteNumber(response.alpha) || response.alpha < 0 || response.alpha > 1
+        || typeof response.fallback_digunakan !== 'boolean') return false;
+
+    const fullHybrid = response.metode_digunakan === 'hybrid' && response.fallback_digunakan === false
+        && finiteNumber(response.alpha) && response.alpha >= 0 && response.alpha <= 1;
+    const cbfFallback = response.metode_digunakan === 'content_based_fallback' && response.fallback_digunakan === true;
+    if (!fullHybrid && !cbfFallback) return false;
+
+    return response.kandidat.every(item => {
+        if (!item || typeof item !== 'object' || !Number.isInteger(item.id_makanan)
+            || typeof item.nama_makanan !== 'string' || typeof item.deskripsi_porsi !== 'string'
+            || !Object.hasOwn(item, 'skor_ml')) return false;
+        const decimalFields = ['kalori', 'protein', 'karbohidrat', 'lemak'];
+        const validDecimal = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+        if (!decimalFields.every(key => validDecimal(item[key]))
+            || !finiteNumber(item.skor_content_based) || !finiteNumber(item.skor_hybrid)
+            || Number(item.skor_content_based) < 0 || Number(item.skor_content_based) > 100
+            || Number(item.skor_hybrid) < 0 || Number(item.skor_hybrid) > 100) return false;
+        if (fullHybrid) return item.skor_ml !== null && item.skor_ml !== undefined
+            && finiteNumber(item.skor_ml) && item.skor_ml >= 0 && item.skor_ml <= 100;
+        return item.skor_ml === null;
+    });
+}
+
 export async function requestApi(path, options = {}, fetcher = fetch) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-        const response = await fetcher(`${API}${path}`, { ...options, signal: controller.signal });
+        const response = await fetcher(path, { ...options, signal: controller.signal });
         let body = null;
         try { body = await response.json(); } catch { /* Server may return non-JSON errors. */ }
         if (!response.ok) {
@@ -24,14 +58,15 @@ export async function requestApi(path, options = {}, fetcher = fetch) {
             if (response.status === 400) throw new Error(detail || 'Pilihan referensi tidak tersedia.');
             if (response.status === 422) throw new Error(detail || 'Pilihan belum valid. Periksa target, prioritas, dan alergi Anda.');
             if (response.status === 503) throw new Error(detail || 'Layanan rekomendasi atau database sementara tidak tersedia.');
-            if (response.status === 404) throw new Error('Endpoint layanan tidak ditemukan. Periksa URL AI Backend.');
+            if (response.status === 502) throw new Error(detail || 'Respons layanan rekomendasi tidak valid. Silakan coba lagi.');
+            if (response.status === 404) throw new Error('Endpoint layanan rekomendasi tidak ditemukan.');
             throw new Error(detail || `Layanan rekomendasi sedang bermasalah (HTTP ${response.status}). Silakan coba lagi.`);
         }
         if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Respons layanan tidak dapat dibaca. Silakan coba lagi.');
         return body;
     } catch (error) {
         if (error.name === 'AbortError') throw new Error(`Permintaan terlalu lama (batas waktu ${REQUEST_TIMEOUT_MS / 1000} detik). Periksa koneksi dan kesiapan database.`);
-        if (error instanceof TypeError) throw new Error('Tidak dapat terhubung ke AI Backend. Periksa alamat server, CORS, dan koneksi.');
+        if (error instanceof TypeError) throw new Error('Tidak dapat terhubung ke server Laravel. Periksa koneksi Anda.');
         throw error;
     } finally { clearTimeout(timeout); }
 }
@@ -89,7 +124,7 @@ if (type !== 'checkbox') {
     async function load() {
         retry.hidden = true; loading.hidden = false; submit.disabled = true; notice.textContent = 'Memuat pilihan dari layanan…';
         try {
-            const data = await requestApi('/api/v1/reference-data');
+            const data = await requestApi('/ai/reference-data');
             if (!Array.isArray(data[apiField]) || !data[apiField].length) throw new Error('Pilihan belum tersedia.');
             container.replaceChildren();
             const state = readState();
@@ -220,8 +255,8 @@ async function submitRecommendation() {
         const state = readState(); delete state.result; saveState(state);
         try {
             const payload = makePayload(state);
-            const response = await requestApi('/api/v1/recommendations/hybrid', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-            if (!Array.isArray(response.kandidat) || response.kandidat.length > 3 || response.jumlah_kandidat !== response.kandidat.length || response.kandidat.some(item => typeof item.nama_makanan !== 'string' || typeof item.deskripsi_porsi !== 'string' || !['kalori', 'protein', 'karbohidrat', 'lemak', 'skor_hybrid'].every(key => Number.isFinite(Number(item[key]))))) throw new Error('Struktur respons rekomendasi hybrid tidak sesuai dengan kontrak AI Backend.');
+            const response = await requestApi('/ai/recommendations/hybrid', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            if (!isValidHybridApiResponse(response)) throw new Error('Struktur respons rekomendasi hybrid tidak sesuai dengan kontrak AI Backend.');
             state.result = response; saveState(state); location.replace('/hasil');
         } catch (error) {
             document.querySelector('.screen-loading .status-box').hidden = true;
@@ -254,17 +289,13 @@ function showResult() {
         location.replace('/tidakditemukan');
         return;
     }
-    const message = document.getElementById('result-message');
+    const fullHybrid = result.metode_digunakan === 'hybrid' && result.fallback_digunakan === false;
     const summary = document.getElementById('result-summary');
-    for (const text of [`Kalori: ${state.target?.label || '-'}`, `Prioritas: ${state.prioritas?.label || '-'}`, `Alergi: ${state.status_alergi ? (state.alergen || []).map(x => x.label).join(', ') : 'Tidak ada'}`]) summary.append(element('span', text));
-    if (!result.kandidat.length) message.textContent = result.pesan_kosong || 'Tidak ada makanan yang lolos penyaringan.';
+    for (const text of [`Kalori: ${state.target?.label || '-'}`, `Prioritas: ${state.prioritas?.label || '-'}`]) summary.append(element('span', text));
+    summary.append(element('span', `Alergi: ${state.status_alergi ? (state.alergen || []).map(x => x.label).join(', ') : 'Tidak ada'}`));
     const grid = document.getElementById('result-grid');
-    const urutanTampilan = result.kandidat.length === 3
-        ? [result.kandidat[1], result.kandidat[0], result.kandidat[2]]
-        : result.kandidat;
-
-    urutanTampilan.forEach(item => {
-        const peringkatAsli = result.kandidat.indexOf(item) + 1;
+    grid.dataset.candidateCount = String(result.kandidat.length);
+    rankRecommendationCandidates(result.kandidat).forEach(({ candidate: item, rank: peringkatAsli }) => {
         const card = element(
             'article',
             undefined,
@@ -274,15 +305,18 @@ function showResult() {
         if (peringkatAsli === 1) {
             card.append(element('span', 'REKOMENDASI TERBAIK', 'best-label'));
         }
-        card.append(element('h2', item.nama_makanan), element('p', `${item.deskripsi_porsi}${item.berat_porsi_gram == null ? '' : ` (${item.berat_porsi_gram} g)`}`));
+        card.append(element('h2', item.nama_makanan));
         const nutrition = element('div', undefined, 'food-nutrition');
+        nutrition.tabIndex = 0;
+        nutrition.title = `Nilai nutrisi berdasarkan porsi: ${item.deskripsi_porsi}${item.berat_porsi_gram == null ? '' : ` (${item.berat_porsi_gram} g)`}`;
+        nutrition.setAttribute('aria-label', nutrition.title);
         for (const [name, value, unit] of [['Kalori', item.kalori, 'kkal'], ['Protein', item.protein, 'g'], ['Karbohidrat', item.karbohidrat, 'g'], ['Lemak', item.lemak, 'g']]) {
             const row = element('div'); row.append(element('span', name), element('strong', `${value} ${unit}`)); nutrition.append(row);
         }
         const scoreBadge = element('p', undefined, 'match-label');
         scoreBadge.append(
-            element('span', 'Skor Kesesuaian:'),
-            element('strong', `${Number(item.skor_hybrid).toFixed(2)} / 100`),
+            element('span', fullHybrid ? 'Score:' : 'CBF Score (fallback):'),
+            element('strong', `${Number(fullHybrid ? item.skor_hybrid : item.skor_content_based).toFixed(2)} / 100`),
         );
         card.append(nutrition, scoreBadge);
         grid.append(card);

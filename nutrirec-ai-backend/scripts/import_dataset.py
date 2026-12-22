@@ -3,7 +3,7 @@ scripts/import_dataset.py
 Skrip impor dataset makanan dari file Excel ke database MySQL.
 
 Cara pakai:
-  python scripts/import_dataset.py --file ../data/Dataset_makanan_fix.xlsx
+  python scripts/import_dataset.py --file ../data/Dataset_makanan.xlsx
 
 Fitur:
   - Membaca sheet "Dataset" dari Excel
@@ -89,7 +89,88 @@ PETA_ALERGEN: dict[str, str] = {
 
 # ─── Pembaca Excel menggunakan openpyxl ────────────────────
 
+def baca_dataset_csv(csv_path: str) -> list[dict]:
+    """Baca katalog CSV dengan format record yang kompatibel dengan importer."""
+    import csv
+
+    mapping = {
+        "A": "NO",
+        "B": "NAMA MAKANAN",
+        "C": "KALORI (kkal)",
+        "D": "KARBO (g)",
+        "E": "LEMAK (g)",
+        "F": "PROTEIN (g)",
+        "G": "PORSI",
+        "H": "KELOMPOK KALORI",
+        "I": "% ENERGI PROTEIN",
+        "J": "% ENERGI KARBO",
+        "K": "% ENERGI LEMAK",
+        "L": "PRIORITAS NUTRISI",
+        "M": "ALERGEN TERCATAT",
+        "O": "STATUS ALERGEN",
+    }
+
+    records = []
+    ids = set()
+
+    with Path(csv_path).open(
+        encoding="utf-8-sig", newline=""
+    ) as stream:
+        reader = csv.DictReader(stream)
+
+        headers = reader.fieldnames or []
+        if len(headers) != len(mapping) or set(headers) != set(mapping.values()):
+            raise ValueError("Header CSV tidak sesuai.")
+
+        for line, row in enumerate(reader, start=2):
+            if None in row or any(v is None for v in row.values()):
+                raise ValueError(f"Baris {line}: jumlah kolom tidak sesuai.")
+
+            record = {
+                key: row[column].strip()
+                for key, column in mapping.items()
+            }
+
+            food_id = int(record["A"])
+
+            if food_id <= 0 or food_id in ids:
+                raise ValueError(f"Baris {line}: ID tidak valid atau duplikat.")
+
+            if not record["B"]:
+                raise ValueError(f"Baris {line}: nama makanan kosong.")
+
+            ids.add(food_id)
+
+            for key in ("C", "D", "E", "F"):
+                record[key] = record[key].replace(",", ".")
+
+            # CSV tidak memuat sumber referensi nutrisi.
+            record["N"] = "DatasetMakanan.csv (referensi asal tidak dicantumkan)"
+
+            # Label CSV bukan bukti verifikasi per relasi.
+            record["P"] = "Status pada CSV: " + record["O"]
+
+            # Tidak teridentifikasi bukan berarti bebas alergen.
+            if record["M"].casefold() == "tidak teridentifikasi":
+                record["M"] = ""
+
+            records.append(record)
+
+    if not records:
+        raise ValueError("Dataset CSV kosong.")
+
+    return records
+
+
 def baca_dataset(xlsx_path: str) -> list[dict]:
+    suffix = Path(xlsx_path).suffix.lower()
+
+    if suffix == ".csv":
+        return baca_dataset_csv(xlsx_path)
+
+    if suffix != ".xlsx":
+        raise ValueError("Format dataset harus CSV atau XLSX.")
+
     from openpyxl import load_workbook
     from openpyxl.utils import get_column_letter
 
@@ -254,14 +335,14 @@ def jalankan_impor(xlsx_path: str, dry_run: bool = False) -> None:
     print(f"{'='*60}\n")
 
     # ── 1. Baca Excel ─────────────────────────────────────────────────────
-    print("Membaca file Excel...")
+    print("Membaca file dataset...")
     try:
         records = baca_dataset(xlsx_path)
     except FileNotFoundError:
         print(f"ERROR: File tidak ditemukan: {xlsx_path}")
         sys.exit(1)
     except Exception as e:
-        print(f"ERROR saat membaca Excel: {e}")
+        print(f"ERROR saat membaca dataset: {e}")
         sys.exit(1)
 
     print(f"Ditemukan {len(records)} baris data.\n")
@@ -497,12 +578,12 @@ def jalankan_impor(xlsx_path: str, dry_run: bool = False) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Impor dataset makanan NutriRec AI dari Excel ke MySQL."
+        description="Impor dataset makanan NutriRec AI dari CSV atau Excel ke database."
     )
     parser.add_argument(
         "--file",
         required=True,
-        help="Path ke file Excel katalog aktif (Dataset_makanan_fix.xlsx)",
+        help="Path ke katalog makanan CSV atau XLSX",
     )
     parser.add_argument(
         "--dry-run",

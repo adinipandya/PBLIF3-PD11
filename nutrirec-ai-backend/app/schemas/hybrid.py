@@ -15,13 +15,19 @@ class KandidatHybridResponse(BaseModel):
     protein: Decimal
     karbohidrat: Decimal
     lemak: Decimal
+    skor_content_based: float = Field(..., ge=0, le=100)
+    # None only when the explicit CBF fallback is in use.
+    skor_ml: Optional[float] = Field(..., ge=0, le=100)
     skor_hybrid: float = Field(..., ge=0, le=100)
 
 
 class HasilHybridResponse(BaseModel):
     mode: str = "hybrid_eksploratif"
     versi_model: str
-    alpha: float
+    versi_dataset: str
+    metode_digunakan: str = "hybrid"
+    fallback_digunakan: bool = False
+    alpha: float = Field(..., ge=0, le=1)
     jumlah_kandidat: int
     kandidat: list[KandidatHybridResponse] = Field(default_factory=list)
     pesan_kosong: Optional[str] = None

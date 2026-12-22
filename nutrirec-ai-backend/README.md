@@ -3,7 +3,7 @@
 Backend API **Sistem Personalisasi Nutrisi Berbasis AI** untuk mesin penjual makanan panas
 otomatis (kiosk vending machine).
 
-Aplikasi ini dibangun dengan **FastAPI**, **SQLAlchemy 2.0**, **Alembic**, dan **MySQL**.
+Aplikasi ini dibangun dengan **FastAPI**, **SQLAlchemy 2.0**, dan **Alembic**. Konfigurasi lokal dapat memakai SQLite; lingkungan lain mengikuti `DATABASE_URL`.
 
 ---
 
@@ -12,14 +12,17 @@ Aplikasi ini dibangun dengan **FastAPI**, **SQLAlchemy 2.0**, **Alembic**, dan *
 NutriRec AI menerima kebutuhan nutrisi pengguna (target kalori, prioritas nutrisi, alergi)
 melalui Kiosk/Web UI, lalu menghasilkan rekomendasi menu makanan beserta informasi nutrisi.
 
-Alur aplikasi yang berjalan saat ini:
+Alur API rekomendasi hybrid yang berjalan saat ini:
 
 1. Pengguna menginput kebutuhan melalui Kiosk/Web UI.
 2. Sistem menyaring makanan berdasarkan alergi (menu yang status datanya belum terverifikasi tidak diloloskan untuk pengguna dengan alergi).
-3. Sistem menghitung skor kecocokan content-based dari target kalori dan prioritas komposisi energi.
-4. Sistem menampilkan maksimal **Top 3** rekomendasi beserta informasi nutrisi dan skor.
+3. Sistem menghitung skor Content-Based Filtering dari target kalori dan prioritas nutrisi.
+4. Random Forest tersimpan memprediksi rating 1–4 dari profil pengguna dan data gizi menu.
+5. Sistem menggabungkan skor CBF dan ML dengan bobot 50:50, lalu mengembalikan maksimal **Top 3** beserta nutrisi dan komponen skornya.
 
-Eksperimen model Machine Learning berjalan offline dan belum terintegrasi atau dinyatakan siap produksi. Skor aplikasi saat ini bukan gabungan skor content-based dan prediksi ML.
+Endpoint hybrid memilih model sesuai konfigurasi: default tetap artefak legacy `pd11-r2-cleanup-003`; kandidat `pd11-phase5-rf-exploratory-002` hanya opt-in untuk pengujian demo lokal terisolasi. Kandidat Phase 5 tidak aktif secara default dan manifest melarang commit/upload. Keduanya eksploratif, bukan validasi produksi. Response hybrid mengidentifikasi model, versi katalog, metode, dan status fallback.
+
+Untuk kontrak final endpoint dan integrasi Laravel server-side, lihat [API_ENDPOINT_REFERENCE.md](./API_ENDPOINT_REFERENCE.md) dan [FRONTEND_LARAVEL_INTEGRATION.md](./FRONTEND_LARAVEL_INTEGRATION.md). API demo Phase 8 terakhir diuji pada `http://127.0.0.1:8799`; proses demo dapat berhenti dan URL itu bukan endpoint eksternal permanen.
 
 ---
 
@@ -40,12 +43,12 @@ Dari direktori `nutrirec-ai-backend` jalankan:
 
 ```bash
 .venv/bin/python scripts/demo_content_based.py \\
-  --dataset ../data/Dataset_makanan_fix.xlsx \\
+  --dataset ../data/Dataset_makanan.xlsx \\
   --target-kalori Sedang --prioritas Protein \\
   --status-alergi tidak
 
 .venv/bin/python scripts/demo_content_based.py \\
-  --dataset ../data/Dataset_makanan_fix.xlsx \\
+  --dataset ../data/Dataset_makanan.xlsx \\
   --target-kalori Rendah --prioritas Seimbang \\
   --status-alergi memiliki --alergen-ids 1 2 \\
   --output-json /tmp/nutrirec-demo.json
@@ -53,7 +56,7 @@ Dari direktori `nutrirec-ai-backend` jalankan:
 
 Skrip membutuhkan dependensi backend yang tercantum di `requirements.txt` (termasuk `openpyxl`, SQLAlchemy, dan driver aplikasi), namun membaca file katalog lokal dan tidak menghubungi database. Excel memakai sheet `Dataset` dan kolom yang sama dengan `scripts/import_dataset.py`; CSV harus memiliki header `NO,NAMA,KALORI,KARBO,LEMAK,PROTEIN,PORSI,ALERGEN,STATUS AL.`. Pemetaan token alergen eksplisit menggunakan `PETA_ALERGEN`/`parse_alergen_tercatat` yang sama dengan proses impor; ID alergen demo ditetapkan eksplisit sesuai referensi model (1–11), bukan berdasarkan nomor baris. Jika token tidak dikenal, skrip mengembalikan error, bukan menebak.
 
-CLI memakai aturan bersama `app/core/recommendation_rules.py` dan mesin layanan `filter_dan_rekomendasikan` yang sama dengan API. API tetap memerlukan database yang telah disiapkan; Laravel hanya antarmuka yang memanggil API dan tidak menjalankan perhitungan rekomendasi lokal. CLI membentuk katalog sementara di memori dari file, tidak menulis database atau hasil pengguna kecuali `--output-json` diminta. Katalog aktif adalah `../data/Dataset_makanan_fix.xlsx` dan mencatat status `Terverifikasi` pada seluruh 20 menu. Status berasal dari workbook aktif; tetap tinjau bukti sumber dan jangan menafsirkannya sebagai jaminan medis.
+CLI memakai aturan bersama `app/core/recommendation_rules.py` dan mesin layanan `filter_dan_rekomendasikan` yang sama dengan API. API tetap memerlukan database yang telah disiapkan; Laravel hanya antarmuka yang memanggil API dan tidak menjalankan perhitungan rekomendasi lokal. CLI membentuk katalog sementara di memori dari file, tidak menulis database atau hasil pengguna kecuali `--output-json` diminta. Satu-satunya katalog demo aktif adalah `../data/Dataset_makanan.xlsx` (food-v2-demo-PD11-R2). Sheet `Dataset` mempertahankan catatan alergen secara konservatif dan berstatus `Belum diverifikasi`; delapan usulan tetap dicatat pada sheet `Review Alergen`. Katalog ini bukan jaminan keamanan medis.
 
 ## Audit dataset dengan Pandas (read-only)
 
@@ -63,7 +66,7 @@ Audit katalog Excel dan survei tanpa mengubah sumber:
 .venv/bin/python scripts/audit_dataset_pandas.py
 ```
 
-Secara default skrip membaca `../data/Dataset_makanan_fix.xlsx` dan `../data/NutriRec-AI (Jawaban).xlsx` relatif terhadap lokasi skrip. Gunakan `--output-dir <direktori-baru>` untuk menulis `audit_report.json`; direktori yang sudah ada ditolak. Skrip memakai aturan header, mapping survei, dan parser rating proyek; nilai kosong tidak diisi, dan relasi alergen kosong tidak ditafsirkan sebagai bebas alergen.
+Untuk audit katalog aktif gunakan `../data/Dataset_makanan.xlsx`; snapshot survei-v001 dan katalog pembanding historis berada di arsip privat. Gunakan `--output-dir <direktori-baru>` untuk menulis `audit_report.json`; direktori yang sudah ada ditolak. Skrip memakai aturan header, mapping survei, dan parser rating proyek; nilai kosong tidak diisi, dan relasi alergen kosong tidak ditafsirkan sebagai bebas alergen.
 
 ## Demo interaktif offline
 
@@ -133,7 +136,7 @@ DATABASE_URL=mysql+pymysql://nutrirec_user:<password>@<host>:3306/nutrirec_db
 APP_ENV=development
 DEBUG=true
 ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:5500,http://127.0.0.1:8001,http://localhost:8001
-DATASET_VERSION=fix-PD11-R1
+DATASET_VERSION=food-v2-demo-PD11-R2
 ```
 
 Aturan pemetaan:
@@ -168,8 +171,8 @@ Migrasi yang tersedia:
 ## 6. Impor Dataset
 
 ```bash
-python scripts/import_dataset.py --file ../data/Dataset_makanan_fix.xlsx
-python scripts/import_dataset.py --file ../data/Dataset_makanan_fix.xlsx --dry-run
+python scripts/import_dataset.py --file ../data/Dataset_makanan.xlsx
+python scripts/import_dataset.py --file ../data/Dataset_makanan.xlsx --dry-run
 ```
 
 Impor katalog tidak menggunakan kolom `STATUS ALERGEN` lama untuk menaikkan
@@ -179,8 +182,8 @@ gunakan perintah khusus berikut (dry-run adalah mode default dan tidak menulis
 database):
 
 ```bash
-python scripts/sync_allergen_verification.py --file ../data/Dataset_makanan_fix.xlsx --dry-run
-python scripts/sync_allergen_verification.py --file ../data/Dataset_makanan_fix.xlsx --apply
+python scripts/sync_allergen_verification.py --file ../data/Dataset_makanan.xlsx --dry-run
+python scripts/sync_allergen_verification.py --file ../data/Dataset_makanan.xlsx --apply
 ```
 
 Workbook mempertahankan sheet yang ada dan menggunakan sheet `Verifikasi
@@ -222,8 +225,11 @@ Atau dengan `python -m uvicorn app.main:app --reload`.
 pytest
 ```
 
-Test saat ini mencakup: health check, foods API, reference data, validasi schema
-personalisasi, dan rekomendasi content-based prototipe (memakai SQLite in-memory).
+Tes backend mencakup health check, foods API, reference data, validasi personalisasi,
+CBF, endpoint hybrid, pemuatan/inferensi model, skor, alergi, hasil kosong, dan artefak.
+Mayoritas tes layanan memakai SQLite in-memory; jalankan juga request HTTP langsung pada
+database pengembangan untuk memverifikasi integrasi runtime. Tes fungsional tidak
+membuktikan kualitas rekomendasi Top 3 atau kesiapan model produksi.
 
 ---
 
@@ -290,7 +296,7 @@ Response:
 }
 ```
 
-Response contoh di atas adalah ilustrasi format dan bukan hasil pengujian dataset terkini.
+Response contoh di atas adalah ilustrasi format endpoint CBF lama dan bukan hasil pengujian dataset terkini.
 
 Aturan layanan pada mode prototipe:
 
@@ -320,8 +326,94 @@ Aturan layanan pada mode prototipe:
 - Jika ID referensi tidak dikenal, endpoint mengembalikan **HTTP 400** dengan detail
   alasan.
 
-Catatan: skor content-based saat ini **bukan** gabungan skor ML; eksperimen ML offline
-belum terintegrasi atau dinyatakan siap produksi.
+### `POST /api/v1/recommendations/hybrid`
+
+Endpoint hybrid yang dipakai frontend Laravel. Request memakai schema personalisasi yang
+sama dengan endpoint CBF:
+
+```json
+{
+  "target_kalori_id": 2,
+  "prioritas_id": 1,
+  "status_alergi": false,
+  "alergen_ids": []
+}
+```
+
+Respons sukses berisi `mode`, `versi_model`, `alpha`, `jumlah_kandidat`, `kandidat`,
+`pesan_kosong`, dan `peringatan`. Setiap kandidat menyertakan `id_makanan`,
+`nama_makanan`, `kalori`, `protein`, `karbohidrat`, `lemak`, `skor_content_based`,
+`skor_ml`, dan `skor_hybrid` (serta deskripsi/berat porsi). Ketiga skor adalah angka
+0–100; komponen skor tersedia agar nilai akhir dapat diaudit. Laravel menampilkan
+`skor_hybrid` sebagai Skor Kesesuaian.
+
+Alur hybrid:
+
+1. Validasi request dan ID referensi; ID target/prioritas/alergen yang tidak dikenal
+   ditolak dengan HTTP 400. Request yang gagal validasi schema/aturan alergi mendapat 422.
+2. Menu dengan nutrisi kosong, non-numerik, non-finite, negatif, atau energi makro tidak
+   positif dikeluarkan. Menu tanpa relasi alergen atau dengan relasi yang belum
+   `Terverifikasi` juga tidak diloloskan; menu yang cocok dengan salah satu alergen pilihan
+   pengguna dikeluarkan. Daftar alergi kosong pada katalog tidak dianggap bukti bebas alergen.
+3. Target kalori dan prioritas mengarahkan skor CBF; keduanya **bukan ambang filter**.
+   Kalori memakai `calorie_score`. Protein/Karbohidrat/Lemak memakai min-max proporsi
+   energi makro pada katalog bergizi valid. Untuk prioritas hybrid Seimbang, komponen CBF
+   memakai skor kalori saja karena label survei berarti tidak ada prioritas makro khusus.
+   Endpoint CBF lama tetap memakai acuan komposisi prototipe 15/55/30.
+4. Random Forest tersimpan menerima fitur dengan urutan dan schema yang diverifikasi
+   terhadap manifest training: target, prioritas, status/alergen, serta kalori dan makro
+   menu. Dari probabilitas rating `p(1)…p(4)`, rating harapan adalah
+   `E[r] = Σ(r × p(r))`; skor ML adalah `100 × (E[r] − 1) / 3`.
+5. Penggabungan menggunakan `alpha = 0.5`:
+   `skor_hybrid = alpha × skor_content_based + (1 − alpha) × skor_ml`.
+   Kandidat diurutkan dengan skor hybrid menurun; jika seri, `id_makanan` menaik.
+   Hanya tiga teratas yang dikirim, tanpa ambang minimum skor. Pengulangan request yang
+   sama mempertahankan urutan untuk data/model yang sama; perbandingan numerik memakai
+   toleransi floating-point, bukan kesamaan digit biner.
+
+Jika tidak ada kandidat, endpoint tetap mengembalikan HTTP 200 dengan
+`jumlah_kandidat: 0`, `kandidat: []`, dan `pesan_kosong` yang menjelaskan bahwa tidak ada
+kandidat lolos filter alergi/validasi gizi. Kegagalan database atau artefak/model
+menghasilkan HTTP 503; skor internal yang melanggar kontrak menghasilkan HTTP 500.
+Error internal model tidak dikirimkan kepada pemanggil.
+
+Contoh respons struktural (angka skor hanya ilustrasi):
+
+```json
+{
+  "mode": "hybrid_eksploratif",
+  "versi_model": "Random Forest:pd11-r2-cleanup-003",
+  "alpha": 0.5,
+  "jumlah_kandidat": 1,
+  "kandidat": [{
+    "id_makanan": 10,
+    "nama_makanan": "Contoh Menu",
+    "deskripsi_porsi": "1 porsi",
+    "berat_porsi_gram": null,
+    "kalori": "342.00",
+    "protein": "27.00",
+    "karbohidrat": "4.00",
+    "lemak": "22.00",
+    "skor_content_based": 90.0,
+    "skor_ml": 70.0,
+    "skor_hybrid": 80.0
+  }],
+  "pesan_kosong": null,
+  "peringatan": "Hybrid memakai artefak ML eksploratif, bukan model produksi; skor bukan probabilitas, saran medis, atau jaminan keamanan alergi."
+}
+```
+
+Respons kosong tetap mencantumkan `alpha`, `peringatan`, versi eksperimen, daftar kandidat
+kosong, dan pesan kosong. Tidak ada kandidat yang diberi skor ML jika seluruhnya tersaring.
+Nilai `skor_hybrid` adalah skor pengurutan, bukan probabilitas kesukaan, rekomendasi medis,
+atau jaminan bebas alergen.
+
+### Status penyelarasan kebutuhan
+
+Aturan API di atas mendukung usulan teknis FR-05 (filter alergi dan validasi katalog,
+kemudian hitung kecocokan kalori/prioritas) serta FR-07 (peringkat gabungan CBF–ML).
+Bagian ini adalah dokumentasi perilaku implementasi, bukan perubahan dokumen kebutuhan
+resmi. Ambang nutrisi baru dan perubahan bobot tidak dibuat.
 
 ---
 
@@ -390,7 +482,7 @@ Jalankan dari direktori backend. Jika sumber berada di direktori induk seperti
 pada proyek ini, gunakan `../data/` sebagai awalan seluruh path data. Contoh:
 
 ```bash
-.venv/bin/python scripts/prepare_survey.py --file '../data/NutriRec-AI (Jawaban).xlsx' --foods '../data/Dataset_makanan_fix.xlsx' --output-dir ../data/processed --dry-run
+.venv/bin/python scripts/prepare_survey.py --file "$NUTRIREC_SURVEY_SOURCE" --foods "$HOME/NutriRec-AI-Private-Archive/Datasets/catalog-snapshots/2026-12-15/Dataset_makanan_fix.xlsx" --output-dir ../data/processed --dry-run
 ```
 
 Hilangkan `--dry-run` untuk ekspor. `lolos_pemeriksaan_dasar` hanya menyatakan
@@ -404,24 +496,27 @@ offline. ID referensi migrasi memakai auto-increment dan juga perlu diperiksa.
 ### 12.1. File
 
 - Sumber survei: `data/NutriRec-AI (Jawaban).xlsx`
-- Sumber katalog aktif: `data/Dataset_makanan_fix.xlsx`
+- Katalog runtime/demo aktif: `data/Dataset_makanan.xlsx` (food-v2-demo-PD11-R2).
+- Snapshot Fix yang dipatok untuk reproduksi survey-v001 disimpan di arsip privat `Datasets/catalog-snapshots/2026-12-15/`; jangan menggantinya dengan katalog aktif.
 - Hasil pemeriksaan awal: `data/survey_review/`
 - Output persiapan: `data/processed/`
 
 ### 12.2. Perintah
 
+Untuk memproses snapshot historis, set `NUTRIREC_SURVEY_SOURCE` ke lokasi privat file survei sumber sebelum menjalankan contoh berikut. Jangan salin file survei ke deployment bundle.
+
 ```bash
 # Dry-run: baca, validasi, tampilkan ringkasan; tidak menulis file
 python scripts/prepare_survey.py \
   --file "../data/NutriRec-AI (Jawaban).xlsx" \
-  --foods "../data/Dataset_makanan_fix.xlsx" \
+  --foods "$HOME/NutriRec-AI-Private-Archive/Datasets/catalog-snapshots/2026-12-15/Dataset_makanan_fix.xlsx" \
   --output-dir ../data/processed \
   --dry-run
 
 # Export: menulis survey_responses.csv, survey_ratings_long.csv, survey_validation_report.json
 python scripts/prepare_survey.py \
   --file "../data/NutriRec-AI (Jawaban).xlsx" \
-  --foods "../data/Dataset_makanan_fix.xlsx" \
+  --foods "$HOME/NutriRec-AI-Private-Archive/Datasets/catalog-snapshots/2026-12-15/Dataset_makanan_fix.xlsx" \
   --output-dir ../data/processed
 ```
 
@@ -517,7 +612,7 @@ Dari backend, periksa terlebih dahulu tanpa menulis berkas:
 ```bash
 .venv/bin/python scripts/process_survey_version.py \
   --version-dir ../data/survey_versions/survey-v001 \
-  --foods ../data/Dataset_makanan_fix.xlsx --dry-run
+  --foods "$HOME/NutriRec-AI-Private-Archive/Datasets/catalog-snapshots/2026-12-15/Dataset_makanan_fix.xlsx" --dry-run
 ```
 
 Untuk ekspor, hilangkan `--dry-run` dan tambahkan `--run-id run-001`
@@ -533,7 +628,7 @@ pemrosesan mencatat hash masukan, aturan dan keluaran agar hasil dapat diaudit.
 
 ### Pemeriksaan fungsional hybrid eksploratif
 
-Catatan historis: matriks 36 input pada `data/experiments/survey-v001/hybrid-scenario-matrix-005/` dibuat dengan katalog Revisi dan tidak mewakili katalog aktif Fix. Hasil lama dipertahankan sebagai arsip; untuk uji ulang, jalankan skrip matriks dengan katalog Fix dan direktori output baru. Hasil uji fungsional bukan bukti peningkatan kualitas atau model produksi.
+Catatan historis: matriks 36 input pada `data/experiments/survey-v001/hybrid-scenario-matrix-005/` dibuat dengan katalog Revisi dan tidak mewakili katalog aktif. Snapshot historis berada di arsip privat; untuk reproduksi, gunakan sumber yang dicatat pada manifest, bukan katalog aktif. Hasil uji fungsional bukan bukti peningkatan kualitas atau model produksi.
 
 ## 16. Eksperimen ML awal offline
 
@@ -567,32 +662,8 @@ Hilangkan `--dry-run` untuk menulis analisis ke direktori baru. Analisis tidak
 melatih ulang model; kesalahan per kelas, profil, makanan, dan fold bersifat
 deskriptif, khususnya untuk subkelompok kecil dan kelas langka.
 
-## Riwayat rekomendasi anonim per sesi kiosk
+## Rekomendasi stateless
 
-Backend mendukung penyimpanan riwayat tanpa akun/login. Frontend kiosk membuat UUID saat sesi penggunaan dimulai, lalu mengirimkannya melalui header `X-Session-ID` pada permintaan rekomendasi.
+Versi terbaru memproses input dan mengembalikan rekomendasi tanpa menyimpan request/response rekomendasi ke database. Header legacy `X-Session-ID` diabaikan. `sessionStorage` frontend tetap menyimpan state wizard saja, bukan riwayat rekomendasi.
 
-Contoh membuat ID sesi di browser:
-
-```javascript
-const sessionId = sessionStorage.getItem("nutrirec_session_id") ?? crypto.randomUUID();
-sessionStorage.setItem("nutrirec_session_id", sessionId);
-```
-
-Kirim header berikut pada `POST /api/v1/recommendations/content-based`:
-
-```http
-X-Session-ID: 11111111-1111-4111-8111-111111111111
-```
-
-Endpoint riwayat:
-
-- `GET /api/v1/recommendation-history?session_id=<UUID>&limit=10` — melihat riwayat sesi (limit 1–50).
-- `DELETE /api/v1/recommendation-history?session_id=<UUID>` — menghapus riwayat sesi saat pengguna selesai.
-
-Header sesi bersifat opsional agar klien lama tetap kompatibel. Jika header tidak dikirim, rekomendasi tetap diberikan tetapi tidak disimpan ke riwayat. ID sesi bukan identitas pengguna; siapa pun yang mengetahui UUID dapat membaca atau menghapus riwayat sesi tersebut. Untuk kiosk bersama, buat ID baru untuk setiap pengguna dan hapus riwayat setelah sesi selesai. Riwayat tidak memuat nama, email, atau data akun.
-
-Jalankan migrasi database sebelum menggunakan fitur ini:
-
-```bash
-alembic upgrade head
-```
+Migration Alembic `0006` menghapus tabel riwayat rekomendasi saat deployment. `downgrade` membuat ulang struktur tabel, tetapi tidak dapat memulihkan data yang telah dihapus.

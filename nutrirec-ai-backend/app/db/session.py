@@ -7,7 +7,7 @@ import logging
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker, Session
-from app.core.config import get_settings
+from app.core.config import get_settings, normalize_database_url
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 # Keep SQL statement and parameter logging off even when app DEBUG is enabled.
 # Buat engine; pool_pre_ping memeriksa koneksi sebelum dipakai kembali
 engine = create_engine(
-    settings.DATABASE_URL,
+    normalize_database_url(settings.DATABASE_URL),
     pool_pre_ping=True,
     pool_recycle=3600,
     echo=False,

@@ -37,7 +37,7 @@ class PermintaanPersonalisasi(BaseModel):
         description=(
             "Daftar ID unik alergen yang dihindari. "
             "Wajib tidak kosong jika status_alergi=True. "
-            "Wajib kosong jika status_alergi=False. ID duplikat dihapus."
+            "Wajib kosong jika status_alergi=False. ID duplikat ditolak."
         ),
     )
 

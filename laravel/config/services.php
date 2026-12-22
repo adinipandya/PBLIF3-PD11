@@ -2,6 +2,13 @@
 
 return [
 
+    'nutrirec_ai' => [
+        'base_url' => env('NUTRIREC_AI_API_URL', 'http://127.0.0.1:8000'),
+        'access_token' => env('NUTRIREC_AI_API_ACCESS_TOKEN'),
+        'connect_timeout' => (int) env('NUTRIREC_AI_CONNECT_TIMEOUT', 5),
+        'timeout' => (int) env('NUTRIREC_AI_TIMEOUT', 30),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

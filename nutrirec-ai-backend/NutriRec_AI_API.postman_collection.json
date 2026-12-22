@@ -1,0 +1,173 @@
+{
+  "info": {
+    "_postman_id": "5b655bf8-7f04-4d3f-b1a0-b84e4fb10c19",
+    "name": "NutriRec AI API — Local Demo",
+    "description": "Requests based on the FastAPI routes and OpenAPI contract. Uses placeholders only; never add a real API key to this collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8799"
+    },
+    {
+      "key": "api_key",
+      "value": "YOUR_API_KEY"
+    },
+    {
+      "key": "food_id",
+      "value": "10"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/health"
+      }
+    },
+    {
+      "name": "Readiness",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/ready"
+      }
+    },
+    {
+      "name": "Reference data",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{api_key}}"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/reference-data"
+      }
+    },
+    {
+      "name": "List foods",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{api_key}}"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/foods"
+      }
+    },
+    {
+      "name": "Food detail",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{api_key}}"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/foods/{{food_id}}"
+      }
+    },
+    {
+      "name": "Food statistics",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{api_key}}"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/foods/statistics"
+      }
+    },
+    {
+      "name": "Content-based recommendation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{api_key}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": false,\n  \"alergen_ids\": []\n}"
+        },
+        "url": "{{base_url}}/api/v1/recommendations/content-based"
+      }
+    },
+    {
+      "name": "Hybrid recommendation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{api_key}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": false,\n  \"alergen_ids\": []\n}"
+        },
+        "url": "{{base_url}}/api/v1/recommendations/hybrid"
+      }
+    },
+    {
+      "name": "Invalid allergy payload (expected 422)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{api_key}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": false,\n  \"alergen_ids\": [1]\n}"
+        },
+        "url": "{{base_url}}/api/v1/recommendations/hybrid"
+      }
+    },
+    {
+      "name": "Missing API key (expected 401)",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/foods"
+      }
+    },
+    {
+      "name": "Invalid API key (expected 401)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "invalid-placeholder-not-a-secret"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/foods"
+      }
+    }
+  ]
+}

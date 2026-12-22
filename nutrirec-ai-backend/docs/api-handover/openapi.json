@@ -1,0 +1,997 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "NutriRec AI — Backend",
+    "description": "Backend sistem rekomendasi nutrisi berbasis kiosk vending machine. PBL PD11 | Revisi PD11-R1.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/foods/statistics": {
+      "get": {
+        "tags": [
+          "Statistik Katalog"
+        ],
+        "summary": "Statistik kualitas katalog makanan",
+        "description": "Menyediakan ringkasan jumlah makanan, kelengkapan informasi gizi, kelompok kalori, dan status verifikasi data alergen untuk dashboard pengelola.",
+        "operationId": "statistik_katalog_makanan_api_v1_foods_statistics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Statistik Katalog Makanan Api V1 Foods Statistics Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/api/v1/foods": {
+      "get": {
+        "tags": [
+          "Makanan"
+        ],
+        "summary": "Daftar semua makanan",
+        "description": "Mengembalikan seluruh item makanan beserta informasi gizi dan daftar alergen tercatat. Daftar alergen kosong bukan berarti bebas alergen.",
+        "operationId": "list_makanan_api_v1_foods_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MakananListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/api/v1/foods/{id_makanan}": {
+      "get": {
+        "tags": [
+          "Makanan"
+        ],
+        "summary": "Detail satu makanan",
+        "operationId": "detail_makanan_api_v1_foods__id_makanan__get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_makanan",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Makanan"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MakananResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Makanan tidak ditemukan"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reference-data": {
+      "get": {
+        "tags": [
+          "Referensi"
+        ],
+        "summary": "Data referensi kiosk",
+        "description": "Mengembalikan semua pilihan yang tersedia untuk kiosk: target kalori, prioritas nutrisi, dan daftar alergen. Gunakan ID dari respons ini saat membuat permintaan personalisasi.",
+        "operationId": "get_reference_data_api_v1_reference_data_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceDataResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/api/v1/recommendations/content-based": {
+      "post": {
+        "tags": [
+          "Rekomendasi"
+        ],
+        "summary": "Rekomendasi konten (content-based) — mode prototipe",
+        "description": "Filter alergi secara ketat, lalu urutkan maksimal 3 kandidat dengan skor kalori dan prioritas nutrisi. Skor CB adalah parameter awal prototipe, bukan probabilitas atau prediksi ML.",
+        "operationId": "rekomendasi_content_based_api_v1_recommendations_content_based_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermintaanPersonalisasi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HasilRekomendasiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/api/v1/recommendations/hybrid": {
+      "post": {
+        "tags": [
+          "Rekomendasi Hybrid Eksploratif"
+        ],
+        "summary": "Rekomendasi hybrid lokal (eksploratif)",
+        "description": "Menggabungkan skor content-based dan prediksi rating ML tersimpan. Bukan model produksi.",
+        "operationId": "rekomendasi_hybrid_endpoint_api_v1_recommendations_hybrid_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermintaanPersonalisasi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HasilHybridResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Sistem"
+        ],
+        "summary": "Status aplikasi",
+        "description": "Mengembalikan status aplikasi. Tidak memeriksa database atau model.",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "tags": [
+          "Sistem"
+        ],
+        "summary": "Kesiapan koneksi database",
+        "description": "Memeriksa apakah koneksi ke database MySQL berhasil.\nMengembalikan 200 jika siap, 503 jika gagal.",
+        "operationId": "readiness_check_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AlergenResponse": {
+        "properties": {
+          "id_alergen": {
+            "type": "integer",
+            "title": "Id Alergen"
+          },
+          "nama_alergen": {
+            "type": "string",
+            "title": "Nama Alergen"
+          },
+          "kata_kunci": {
+            "type": "string",
+            "title": "Kata Kunci"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_alergen",
+          "nama_alergen",
+          "kata_kunci"
+        ],
+        "title": "AlergenResponse"
+      },
+      "AlergenRingkas": {
+        "properties": {
+          "id_alergen": {
+            "type": "integer",
+            "title": "Id Alergen"
+          },
+          "nama_alergen": {
+            "type": "string",
+            "title": "Nama Alergen"
+          },
+          "status_verifikasi": {
+            "type": "string",
+            "title": "Status Verifikasi"
+          },
+          "bahan_penyebab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bahan Penyebab"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_alergen",
+          "nama_alergen",
+          "status_verifikasi"
+        ],
+        "title": "AlergenRingkas",
+        "description": "Informasi alergen ringkas yang disertakan pada respons makanan."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HasilHybridResponse": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "default": "hybrid_eksploratif"
+          },
+          "versi_model": {
+            "type": "string",
+            "title": "Versi Model"
+          },
+          "versi_dataset": {
+            "type": "string",
+            "title": "Versi Dataset"
+          },
+          "metode_digunakan": {
+            "type": "string",
+            "title": "Metode Digunakan",
+            "default": "hybrid"
+          },
+          "fallback_digunakan": {
+            "type": "boolean",
+            "title": "Fallback Digunakan",
+            "default": false
+          },
+          "alpha": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Alpha"
+          },
+          "jumlah_kandidat": {
+            "type": "integer",
+            "title": "Jumlah Kandidat"
+          },
+          "kandidat": {
+            "items": {
+              "$ref": "#/components/schemas/KandidatHybridResponse"
+            },
+            "type": "array",
+            "title": "Kandidat"
+          },
+          "pesan_kosong": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pesan Kosong"
+          },
+          "peringatan": {
+            "type": "string",
+            "title": "Peringatan"
+          }
+        },
+        "type": "object",
+        "required": [
+          "versi_model",
+          "versi_dataset",
+          "alpha",
+          "jumlah_kandidat",
+          "peringatan"
+        ],
+        "title": "HasilHybridResponse"
+      },
+      "HasilRekomendasiResponse": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "description": "Mode rekomendasi; 'prototipe' pada tahap ini",
+            "default": "prototipe"
+          },
+          "versi_aturan": {
+            "type": "string",
+            "title": "Versi Aturan",
+            "description": "Versi aturan rekomendasi yang dipakai",
+            "default": "PD11-R2"
+          },
+          "jumlah_kandidat": {
+            "type": "integer",
+            "title": "Jumlah Kandidat",
+            "description": "Jumlah kandidat yang diberikan (maksimal 3)",
+            "default": 0
+          },
+          "kandidat": {
+            "items": {
+              "$ref": "#/components/schemas/KandidatRekomendasiResponse"
+            },
+            "type": "array",
+            "title": "Kandidat",
+            "description": "Daftar kandidat rekomendasi, diurutkan skor menurun"
+          },
+          "pesan_kosong": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pesan Kosong",
+            "description": "Pesan ketika tidak ada kandidat yang lolos"
+          },
+          "peringatan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peringatan",
+            "description": "Peringatan keselamatan data katalog, terutama pada mode demo."
+          }
+        },
+        "type": "object",
+        "title": "HasilRekomendasiResponse",
+        "description": "Respons akhir proses rekomendasi konten (mode prototipe)."
+      },
+      "InformasiGiziResponse": {
+        "properties": {
+          "kalori": {
+            "type": "string",
+            "title": "Kalori",
+            "description": "Energi per porsi (kkal)"
+          },
+          "karbohidrat": {
+            "type": "string",
+            "title": "Karbohidrat",
+            "description": "Karbohidrat (g)"
+          },
+          "lemak": {
+            "type": "string",
+            "title": "Lemak",
+            "description": "Lemak (g)"
+          },
+          "protein": {
+            "type": "string",
+            "title": "Protein",
+            "description": "Protein (g)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kalori",
+          "karbohidrat",
+          "lemak",
+          "protein"
+        ],
+        "title": "InformasiGiziResponse",
+        "description": "Respons data nutrisi per porsi."
+      },
+      "KandidatHybridResponse": {
+        "properties": {
+          "id_makanan": {
+            "type": "integer",
+            "title": "Id Makanan"
+          },
+          "nama_makanan": {
+            "type": "string",
+            "title": "Nama Makanan"
+          },
+          "deskripsi_porsi": {
+            "type": "string",
+            "title": "Deskripsi Porsi"
+          },
+          "berat_porsi_gram": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Berat Porsi Gram"
+          },
+          "kalori": {
+            "type": "string",
+            "title": "Kalori"
+          },
+          "protein": {
+            "type": "string",
+            "title": "Protein"
+          },
+          "karbohidrat": {
+            "type": "string",
+            "title": "Karbohidrat"
+          },
+          "lemak": {
+            "type": "string",
+            "title": "Lemak"
+          },
+          "skor_content_based": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Skor Content Based"
+          },
+          "skor_ml": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skor Ml"
+          },
+          "skor_hybrid": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Skor Hybrid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_makanan",
+          "nama_makanan",
+          "deskripsi_porsi",
+          "kalori",
+          "protein",
+          "karbohidrat",
+          "lemak",
+          "skor_content_based",
+          "skor_ml",
+          "skor_hybrid"
+        ],
+        "title": "KandidatHybridResponse"
+      },
+      "KandidatRekomendasiResponse": {
+        "properties": {
+          "id_makanan": {
+            "type": "integer",
+            "title": "Id Makanan"
+          },
+          "nama_makanan": {
+            "type": "string",
+            "title": "Nama Makanan"
+          },
+          "deskripsi_porsi": {
+            "type": "string",
+            "title": "Deskripsi Porsi"
+          },
+          "berat_porsi_gram": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Berat Porsi Gram",
+            "description": "Berat porsi gram; null jika tidak tersedia"
+          },
+          "kalori": {
+            "type": "string",
+            "title": "Kalori"
+          },
+          "protein": {
+            "type": "string",
+            "title": "Protein"
+          },
+          "karbohidrat": {
+            "type": "string",
+            "title": "Karbohidrat"
+          },
+          "lemak": {
+            "type": "string",
+            "title": "Lemak"
+          },
+          "skor_kalori": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Skor Kalori"
+          },
+          "skor_prioritas": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Skor Prioritas"
+          },
+          "skor_content_based": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Skor Content Based",
+            "description": "Skor CB 0–100; prototipe, bukan prediksi ML atau keamanan alergi."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_makanan",
+          "nama_makanan",
+          "deskripsi_porsi",
+          "kalori",
+          "protein",
+          "karbohidrat",
+          "lemak",
+          "skor_kalori",
+          "skor_prioritas",
+          "skor_content_based"
+        ],
+        "title": "KandidatRekomendasiResponse",
+        "description": "Respons satu kandidat rekomendasi (Top 3)."
+      },
+      "MakananListResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MakananResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "MakananListResponse",
+        "description": "Respons daftar makanan dengan metadata paginasi sederhana."
+      },
+      "MakananResponse": {
+        "properties": {
+          "id_makanan": {
+            "type": "integer",
+            "title": "Id Makanan"
+          },
+          "nama_makanan": {
+            "type": "string",
+            "title": "Nama Makanan"
+          },
+          "deskripsi_porsi": {
+            "type": "string",
+            "title": "Deskripsi Porsi"
+          },
+          "berat_porsi_gram": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Berat Porsi Gram",
+            "description": "Berat porsi gram; null jika sumber tidak menyebutkan angka"
+          },
+          "sumber_data": {
+            "type": "string",
+            "title": "Sumber Data"
+          },
+          "kelompok_kalori": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kelompok Kalori",
+            "description": "Rendah | Sedang | Tinggi"
+          },
+          "label_prioritas": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Prioritas",
+            "description": "Label prioritas nutrisi deskriptif"
+          },
+          "versi_dataset": {
+            "type": "string",
+            "title": "Versi Dataset"
+          },
+          "informasi_gizi": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InformasiGiziResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alergen": {
+            "items": {
+              "$ref": "#/components/schemas/AlergenRingkas"
+            },
+            "type": "array",
+            "title": "Alergen",
+            "description": "Daftar alergen tercatat. Kosong bukan berarti bebas alergen."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_makanan",
+          "nama_makanan",
+          "deskripsi_porsi",
+          "sumber_data",
+          "versi_dataset"
+        ],
+        "title": "MakananResponse",
+        "description": "Respons lengkap satu item makanan."
+      },
+      "PermintaanPersonalisasi": {
+        "properties": {
+          "target_kalori_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Target Kalori Id",
+            "description": "ID TargetKalori yang dipilih (lihat GET /api/v1/reference-data)"
+          },
+          "prioritas_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Prioritas Id",
+            "description": "ID PrioritasNutrisi yang dipilih"
+          },
+          "status_alergi": {
+            "type": "boolean",
+            "title": "Status Alergi",
+            "description": "True = pengguna menyatakan memiliki alergi; pilih satu atau lebih alergen."
+          },
+          "alergen_ids": {
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "title": "Alergen Ids",
+            "description": "Daftar ID unik alergen yang dihindari. Wajib tidak kosong jika status_alergi=True. Wajib kosong jika status_alergi=False. ID duplikat ditolak."
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_kalori_id",
+          "prioritas_id",
+          "status_alergi"
+        ],
+        "title": "PermintaanPersonalisasi",
+        "description": "Body permintaan personalisasi dari kiosk.",
+        "examples": [
+          {
+            "summary": "Contoh: Rendah kalori, prioritas Protein, alergi Telur",
+            "value": {
+              "alergen_ids": [
+                1
+              ],
+              "prioritas_id": 1,
+              "status_alergi": true,
+              "target_kalori_id": 1
+            }
+          },
+          {
+            "summary": "Contoh: Sedang kalori, prioritas Seimbang, tanpa alergi",
+            "value": {
+              "alergen_ids": [],
+              "prioritas_id": 4,
+              "status_alergi": false,
+              "target_kalori_id": 2
+            }
+          }
+        ]
+      },
+      "PrioritasNutrisiResponse": {
+        "properties": {
+          "id_prioritas": {
+            "type": "integer",
+            "title": "Id Prioritas"
+          },
+          "nama_prioritas": {
+            "type": "string",
+            "title": "Nama Prioritas"
+          },
+          "jenis": {
+            "type": "string",
+            "title": "Jenis"
+          },
+          "keterangan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keterangan"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_prioritas",
+          "nama_prioritas",
+          "jenis"
+        ],
+        "title": "PrioritasNutrisiResponse"
+      },
+      "ReferenceDataResponse": {
+        "properties": {
+          "target_kalori": {
+            "items": {
+              "$ref": "#/components/schemas/TargetKaloriResponse"
+            },
+            "type": "array",
+            "title": "Target Kalori"
+          },
+          "prioritas_nutrisi": {
+            "items": {
+              "$ref": "#/components/schemas/PrioritasNutrisiResponse"
+            },
+            "type": "array",
+            "title": "Prioritas Nutrisi"
+          },
+          "alergen": {
+            "items": {
+              "$ref": "#/components/schemas/AlergenResponse"
+            },
+            "type": "array",
+            "title": "Alergen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_kalori",
+          "prioritas_nutrisi",
+          "alergen"
+        ],
+        "title": "ReferenceDataResponse",
+        "description": "Gabungan semua data referensi yang dibutuhkan kiosk."
+      },
+      "TargetKaloriResponse": {
+        "properties": {
+          "id_target": {
+            "type": "integer",
+            "title": "Id Target"
+          },
+          "nama_kategori": {
+            "type": "string",
+            "title": "Nama Kategori"
+          },
+          "kalori_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kalori Min"
+          },
+          "kalori_max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kalori Max"
+          },
+          "keterangan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keterangan"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_target",
+          "nama_kategori"
+        ],
+        "title": "TargetKaloriResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "APIKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key"
+      }
+    }
+  }
+}

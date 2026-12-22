@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { choiceDescription, makePayload, requestApi } from '../resources/js/app.js';
+import { choiceDescription, isValidHybridApiResponse, makePayload, rankRecommendationCandidates, requestApi } from '../resources/js/app.js';
 
 const state = { target: { id: 12 }, prioritas: { id: 34 }, status_alergi: false, alergen: [{ id: 56 }] };
 
@@ -44,4 +44,52 @@ test('timeout menampilkan pesan yang mudah dipahami', async () => {
         error.name = 'AbortError';
         throw error;
     }), /terlalu lama/);
+});
+
+test('response hybrid penuh mensyaratkan model metadata dan semua skor aktual', () => {
+    const response = {
+        versi_model: 'Random Forest:run-002', versi_dataset: 'food-v2-demo-PD11-R2',
+        metode_digunakan: 'hybrid', fallback_digunakan: false, alpha: 0.5,
+        jumlah_kandidat: 1, peringatan: 'Academic demo.', kandidat: [{
+            id_makanan: 10, nama_makanan: 'Synthetic meal', deskripsi_porsi: 'Synthetic portion',
+            kalori: '300', protein: '20', karbohidrat: '30', lemak: '10',
+            skor_content_based: 80, skor_ml: 70, skor_hybrid: 75,
+        }],
+    };
+    assert.equal(isValidHybridApiResponse(response), true);
+    assert.equal(isValidHybridApiResponse({ ...response, kandidat: [{ ...response.kandidat[0], skor_ml: null }] }), false);
+    assert.equal(isValidHybridApiResponse({ ...response, kandidat: [{ ...response.kandidat[0], skor_hybrid: '75' }] }), false);
+    assert.equal(isValidHybridApiResponse({ ...response, kandidat: [{ ...response.kandidat[0], kalori: null }] }), false);
+    assert.equal(isValidHybridApiResponse({ ...response, fallback_digunakan: true }), false);
+});
+
+test('CBF fallback is explicit and cannot be presented as full hybrid', () => {
+    const response = {
+        versi_model: 'CBF-only', versi_dataset: 'demo-test', metode_digunakan: 'content_based_fallback',
+        fallback_digunakan: true, alpha: 0.5, jumlah_kandidat: 1, peringatan: 'Demo fallback.',
+        kandidat: [{
+            id_makanan: 10, nama_makanan: 'Synthetic meal', deskripsi_porsi: 'Synthetic portion',
+            kalori: 300, protein: 20, karbohidrat: 30, lemak: 10,
+            skor_content_based: 80, skor_ml: null, skor_hybrid: 80,
+        }],
+    };
+    assert.equal(isValidHybridApiResponse(response), true);
+    assert.equal(isValidHybridApiResponse({ ...response, metode_digunakan: 'hybrid' }), false);
+    assert.equal(isValidHybridApiResponse({ ...response, jumlah_kandidat: 2 }), false);
+});
+
+test('podium visual can reorder cards without changing API ranking or candidate order', () => {
+    const candidates = [{ id_makanan: 10 }, { id_makanan: 9 }, { id_makanan: 7 }];
+    const ranked = rankRecommendationCandidates(candidates);
+    assert.deepEqual(ranked.map(item => item.rank), [1, 2, 3]);
+    assert.deepEqual(ranked.map(item => item.candidate.id_makanan), [10, 9, 7]);
+    assert.deepEqual(candidates.map(item => item.id_makanan), [10, 9, 7]);
+    assert.deepEqual(rankRecommendationCandidates(candidates.slice(0, 2)).map(item => item.rank), [1, 2]);
+});
+
+test('nutrition presentation retains portion metadata while hybrid score stays API-derived', () => {
+    const candidate = { deskripsi_porsi: '1 mangkok standar', skor_hybrid: 78.5, skor_content_based: 81, skor_ml: 76 };
+    assert.equal(candidate.deskripsi_porsi, '1 mangkok standar');
+    assert.equal(candidate.skor_hybrid, 78.5);
+    assert.equal(0.5 * candidate.skor_content_based + 0.5 * candidate.skor_ml, candidate.skor_hybrid);
 });

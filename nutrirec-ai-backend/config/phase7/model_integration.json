@@ -1,0 +1,40 @@
+{
+  "config_version": "pd11-phase7-hybrid-integration-001",
+  "purpose": "isolated PBL demo candidate integration; not production validation",
+  "default_profile": "legacy",
+  "candidate_profile": "phase5_run_002",
+  "candidate": {
+    "experiment_id": "pd11-phase5-rf-exploratory-002",
+    "directory": "data/survey_versions/survey-v001/phase5-rf-training-002",
+    "model_file": "rf-phase5-model-a-unweighted.joblib",
+    "manifest_file": "model_manifest.json",
+    "feature_schema_file": "feature_schema.json",
+    "preprocessing_file": "preprocessing.json",
+    "expected_classes": [1, 2, 3, 4],
+    "expected_feature_count": 18,
+    "dataset_version": "food-v2-demo-PD11-R2",
+    "runtime_artifact_sha256": {
+      "rf-phase5-model-a-unweighted.joblib": "db520a512ae4dfd8d73ea0bf1690644d0b323c1eef4ff50530d1ea47de3eedd3",
+      "feature_schema.json": "ea32a2487de0821bc7e4f5ccb9e5e77348fc65216f133c9301cb8743a7ffad73",
+      "preprocessing.json": "3c170b3745276d26e9c10f9ec22b52cb8e56fe318af1cf6ef9be4b7e50cdb4e5",
+      "experiment_config.json": "26fd18c1f05587ef2fed04f17dc8fb48839dabae38257822efbf6ae5f1d20331"
+    },
+    "source_lineage_sha256": {
+      "phase4_split_manifest.json": "fbd04a18db99f2ea43cc5cfb974880ec1501d8dd47b6c35bdedeb30eddbe2f17",
+      "survey_training_final.csv": "5e80eeadbe32f6e682c148c6ca8ab450fbabe9c4482b7810e108043ae016c438"
+    },
+    "active_by_default": false,
+    "training_allowed_at_request_time": false
+  },
+  "hybrid": {
+    "alpha": 0.5,
+    "max_recommendations": 3,
+    "fallback_profile": "content_based",
+    "fallback_enabled_by_default": false,
+    "allergen_filter_may_be_bypassed": false
+  },
+  "privacy": {
+    "candidate_artifact_is_private_training_derived": true,
+    "do_not_commit_or_upload": true
+  }
+}

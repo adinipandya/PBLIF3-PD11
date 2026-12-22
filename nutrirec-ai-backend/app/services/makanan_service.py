@@ -14,6 +14,7 @@ from app.core.recommendation_rules import (
     combined_score,
     min_max_scores,
 )
+from app.core.config import get_settings
 from app.models.makanan import Makanan
 from app.models.alergen import Alergen
 from app.models.referensi import TargetKalori, PrioritasNutrisi
@@ -22,7 +23,7 @@ from app.repositories import makanan_repo
 VERSI_ATURAN = "PD11-R2"
 logger = logging.getLogger(__name__)
 
-# ID stabil pada Dataset_makanan_fix.xlsx untuk Nasi Putih (Dijual Terpisah).
+# ID stabil pada data/Dataset_makanan.xlsx untuk Nasi Putih (Dijual Terpisah).
 # Pengecualian berbasis ID agar tidak ikut menyaring menu nasi lainnya.
 ID_MENU_TIDAK_DIREKOMENDASIKAN = 14
 
@@ -113,7 +114,9 @@ def _baca_nutrisi(makanan):
 
 
 
-def _lolos_alergi(makanan, alergen_pilihan: set[int]) -> bool:
+def _lolos_alergi(
+    makanan, alergen_pilihan: set[int], *, allow_unverified_demo: bool = False
+) -> bool:
     kandungan = makanan.kandungan_alergen
 
     # Model saat ini belum mencatat verifikasi menyeluruh makanan.
@@ -126,7 +129,7 @@ def _lolos_alergi(makanan, alergen_pilihan: set[int]) -> bool:
         if item.id_alergen in alergen_pilihan:
             return False
 
-        if item.status_verifikasi != "Terverifikasi":
+        if item.status_verifikasi != "Terverifikasi" and not allow_unverified_demo:
             logger.info("Makanan %s dikeluarkan: alergen %s belum diverifikasi.", makanan.id_makanan, item.id_alergen)
             return False
 
@@ -219,9 +222,15 @@ def urutkan_katalog_kandidat(db: Session, permintaan) -> list:
         menu_valid, target.nama_kategori, nama_prioritas
     )
 
+    settings = get_settings()
+    allow_unverified_demo = (
+        settings.APP_ENV.lower() == "demo" and settings.DEMO_MODE
+    )
     hasil = []
     for makanan, _, _ in menu_valid:
-        if not _lolos_alergi(makanan, pilihan):
+        if not _lolos_alergi(
+            makanan, pilihan, allow_unverified_demo=allow_unverified_demo
+        ):
             continue
         hasil.append({"makanan": makanan, **skor_by_id[makanan.id_makanan]})
 
@@ -251,7 +260,7 @@ def demo_terminal():
     from app.schemas.personalisasi import PermintaanPersonalisasi
     from scripts.import_dataset import baca_dataset, parse_alergen_tercatat
 
-    path = Path(__file__).resolve().parents[3] / "data" / "Dataset_makanan_fix.xlsx"
+    path = Path(__file__).resolve().parents[3] / "data" / "Dataset_makanan.xlsx"
     targets = ["Rendah", "Sedang", "Tinggi"]
     priorities = ["Protein", "Karbohidrat", "Lemak", "Seimbang"]
     allergens = ["Telur", "Kedelai", "Jagung", "Kelapa", "Ayam", "Daging sapi", "Gandum", "Kacang-kacangan", "Udang/seafood", "Ikan", "Beras"]
