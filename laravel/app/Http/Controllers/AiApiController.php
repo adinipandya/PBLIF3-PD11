@@ -35,7 +35,7 @@ class AiApiController extends Controller
         }
 
         $data = $response->getData(true);
-        if (! is_array($data) || ! isset($data['kandidat']) || ! is_array($data['kandidat'])) {
+        if (! $this->isValidRecommendationResponse($data)) {
             Log::warning('AI API returned an invalid recommendation response.');
             return response()->json(['message' => 'Respons rekomendasi tidak valid. Coba lagi nanti.'], 502);
         }
@@ -78,5 +78,82 @@ class AiApiController extends Controller
         }
 
         return response()->json($upstream->json(), $upstream->status());
+    }
+
+    private function isValidRecommendationResponse(mixed $data): bool
+    {
+        if (! is_array($data)
+            || ! is_string($data['versi_model'] ?? null)
+            || ! is_string($data['versi_dataset'] ?? null)
+            || ! is_string($data['peringatan'] ?? null)
+            || ! is_bool($data['fallback_digunakan'] ?? null)
+            || ! $this->isFiniteNumber($data['alpha'] ?? null)
+            || $data['alpha'] < 0 || $data['alpha'] > 1
+            || ! is_int($data['jumlah_kandidat'] ?? null)
+            || ! is_array($data['kandidat'] ?? null)
+            || count($data['kandidat']) > 3
+            || $data['jumlah_kandidat'] !== count($data['kandidat'])) {
+            return false;
+        }
+
+        $method = $data['metode_digunakan'] ?? null;
+        if ($method === 'hybrid') {
+            if ($data['fallback_digunakan'] !== false) {
+                return false;
+            }
+        } elseif ($method !== 'content_based_fallback' || $data['fallback_digunakan'] !== true) {
+            return false;
+        }
+
+        foreach ($data['kandidat'] as $candidate) {
+            if (! is_array($candidate)
+                || ! is_int($candidate['id_makanan'] ?? null)
+                || ! is_string($candidate['nama_makanan'] ?? null)
+                || ! is_string($candidate['deskripsi_porsi'] ?? null)) {
+                return false;
+            }
+
+            // FastAPI's Decimal schema is documented as a JSON string; score
+            // fields are OpenAPI numbers and are therefore kept strictly numeric.
+            foreach (['kalori', 'protein', 'karbohidrat', 'lemak'] as $field) {
+                if (! $this->isFiniteDecimalValue($candidate[$field] ?? null)) {
+                    return false;
+                }
+            }
+            if (! $this->isFiniteNumber($candidate['skor_content_based'] ?? null)
+                || ! $this->isFiniteNumber($candidate['skor_hybrid'] ?? null)
+                || (float) $candidate['skor_content_based'] < 0 || (float) $candidate['skor_content_based'] > 100
+                || (float) $candidate['skor_hybrid'] < 0 || (float) $candidate['skor_hybrid'] > 100) {
+                return false;
+            }
+
+            if (! array_key_exists('skor_ml', $candidate)) {
+                return false;
+            }
+            $mlScore = $candidate['skor_ml'];
+            if ($method === 'hybrid' && (! $this->isFiniteNumber($mlScore)
+                || $mlScore < 0 || $mlScore > 100)) {
+                return false;
+            }
+            if ($method === 'content_based_fallback' && $mlScore !== null) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function isFiniteNumber(mixed $value): bool
+    {
+        return (is_int($value) || is_float($value)) && is_finite((float) $value);
+    }
+
+    private function isFiniteDecimalValue(mixed $value): bool
+    {
+        if (is_int($value) || is_float($value)) {
+            return is_finite((float) $value);
+        }
+
+        return is_string($value) && trim($value) !== '' && is_numeric($value) && is_finite((float) $value);
     }
 }
