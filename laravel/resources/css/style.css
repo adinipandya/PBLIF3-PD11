@@ -594,8 +594,6 @@ a {
     }
 }
 
-
-
 /* DAFTAR ALERGI - UKURAN KONSISTEN DENGAN PRIORITAS */
 
 .allergy-grid {
@@ -688,7 +686,6 @@ a {
         padding: 20px 12px;
     }
 }
-
 
 /* =====================================
    HALAMAN MENYIAPKAN REKOMENDASI
@@ -841,7 +838,6 @@ body.loading-page {
         font-size: 12px;
     }
 }
-
 
 /* =========================================
    HALAMAN HASIL REKOMENDASI
@@ -1150,7 +1146,6 @@ body.result-page {
         margin-top: 35px;
     }
 }
-
 
 /* =========================================
    KOMPONEN HALAMAN HASIL REKOMENDASI
@@ -2199,7 +2194,6 @@ body { display:block; background:var(--ui-bg); color:var(--ui-ink); font:14px/1.
 .screen-empty .notfound-card .body-copy,.screen-error .error-card .body-copy { font-size:18px; }
 @media (max-width:600px) { .screen-empty .notfound-card .heading,.screen-error .error-card .heading { font-size:28px; } .screen-empty .notfound-card .body-copy,.screen-error .error-card .body-copy { font-size:16px; } }
 
-
 /* =========================================
    FINAL LAYOUT - MATCH HTML PROTOTYPE
 ========================================= */
@@ -2401,6 +2395,29 @@ body { display:block; background:var(--ui-bg); color:var(--ui-ink); font:14px/1.
 /* Kartu rekomendasi terbaik */
 .screen-result .result-grid .food-card.best-match {
     background: #ffefd0;
+    transform: translateY(-10px);
+    box-shadow: 0 12px 26px rgba(21, 23, 43, 0.12);
+}
+
+.screen-result .result-grid[data-candidate-count="3"] .food-card:nth-child(1) {
+    order: 2;
+}
+
+.screen-result .result-grid[data-candidate-count="3"] .food-card:nth-child(2) {
+    order: 1;
+}
+
+.screen-result .result-grid[data-candidate-count="3"] .food-card:nth-child(3) {
+    order: 3;
+}
+
+.screen-result .result-grid[data-candidate-count="1"] .food-card {
+    grid-column: 2;
+}
+
+.screen-result .food-nutrition:focus-visible {
+    outline: 2px solid #8a5a00;
+    outline-offset: 2px;
 }
 
 /* Label rekomendasi terbaik */
@@ -2438,7 +2455,7 @@ body { display:block; background:var(--ui-bg); color:var(--ui-ink); font:14px/1.
 /* Nama makanan */
 .screen-result .result-grid .food-card h2 {
     width: 100%;
-    min-height: 60px;
+    min-height: 42px;
     margin: 0;
     display: flex;
     align-items: center;
@@ -2504,6 +2521,22 @@ body { display:block; background:var(--ui-bg); color:var(--ui-ink); font:14px/1.
     font-weight: 800;
     white-space: nowrap;
 }
+
+.screen-result .result-grid .score-breakdown {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 7px 12px;
+    width: 100%;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid #ded4be;
+    border-radius: 10px;
+    background: var(--ui-card);
+    font-size: 13px;
+}
+
+.screen-result .result-grid .score-breakdown dt { color: #5b554b; }
+.screen-result .result-grid .score-breakdown dd { margin: 0; color: #15172b; font-weight: 700; text-align: right; }
 
 .screen-result .result-grid .match-bar {
     height: 9px;
@@ -2587,6 +2620,29 @@ input:focus-visible {
     font-size: 13px;
 }
 
+.screen-result .result-heading {
+    margin-bottom: 20px;
+}
+
+.screen-result .result-grid {
+    margin-top: 0;
+    margin-bottom: 12px;
+}
+
+@media (max-width: 600px) {
+    .screen-result .result-grid .food-card {
+        order: initial !important;
+    }
+
+    .screen-result .result-grid .food-card.best-match {
+        transform: none;
+    }
+
+    .screen-result .result-grid[data-candidate-count="1"] .food-card {
+        grid-column: 1;
+    }
+}
+
 /* =====================================
    MICRO INTERACTIONS - HOME PAGE
 ===================================== */
@@ -2650,7 +2706,6 @@ input:focus-visible {
 .screen-welcome .steps-panel {
     animation: homeFadeUp 850ms ease both;
 }
-
 
 /* =====================================
    HOME PAGE - STAGGER REVEAL ANIMATION

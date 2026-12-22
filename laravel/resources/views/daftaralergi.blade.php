@@ -7,7 +7,7 @@
         <header class="question-header">
             <span class="eyebrow">LANGKAH 3 DARI 3 • ALERGI</span>
             <h1 class="heading">Bahan makanan apa yang membuat Anda alergi?</h1>
-            <p class="body-copy">Pilih semua bahan yang perlu Anda hindari. Ketuk lagi untuk membatalkan pilihan.</p>
+            <p class="body-copy">Pilih bahan yang perlu Anda hindari. Pastikan kembali komposisi makanan sebelum dikonsumsi.</p>
         </header>
 
         <section class="choices allergy-choices">
