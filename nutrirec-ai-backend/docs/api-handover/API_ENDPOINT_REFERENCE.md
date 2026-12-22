@@ -1,6 +1,6 @@
 # API Endpoint Reference
 
-Base URL: `https://nutrirec-ai-hybrid-api-production.up.railway.app`  
+Base URL: `https://nutrirec-ai-hybrid-api-production.up.railway.app`
 Authentication for protected routes: `X-API-Key: <provided separately>`.
 
 | Method | Path | Auth | Use |
@@ -27,4 +27,3 @@ The live OpenAPI file is included as `openapi.json`; use it as the source of fie
 # Contract/version note
 
 The checked-in `openapi.json` is a snapshot whose descriptive text refers to catalogue revision R1. It is not the live contract for the current demo dataset: authenticated live API evidence reports `food-v2-demo-PD11-R2`. Keep this discrepancy explicit; do not edit the historical snapshot to imply it was freshly generated from the R2 deployment. The deployment's current `/openapi.json` is authoritative for its HTTP schema, while `versi_dataset` in API responses identifies the served catalogue version.
-
