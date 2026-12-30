@@ -42,6 +42,8 @@ def test_cbf_ignores_legacy_session_header_and_history_routes_are_absent(client,
 
     assert response.status_code == 200
     assert response.json()["jumlah_kandidat"] >= 0
-    assert not any(route.path == "/api/v1/recommendation-history" for route in client.app.routes)
+    assert "/api/v1/recommendation-history" not in client.app.openapi()["paths"]
+    assert client.get("/api/v1/recommendation-history").status_code == 404
+    assert client.delete("/api/v1/recommendation-history").status_code == 404
     assert "X-Session-ID" not in str(client.app.openapi()["paths"]["/api/v1/recommendations/content-based"]["post"])
     assert "riwayat_rekomendasi" not in inspect(db_session.get_bind()).get_table_names()
