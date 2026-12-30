@@ -1,29 +1,37 @@
-# API Endpoint Reference
+# Referensi delapan endpoint FastAPI
 
-Base URL: `https://nutrirec-ai-hybrid-api-production.up.railway.app`
-Authentication for protected routes: `X-API-Key: <provided separately>`.
+Gunakan `{{base_url}}` langsung pada root API, tanpa awalan `/api/v1` tambahan. Kirim JSON untuk POST. Kolom kunci berarti FastAPI meminta `X-API-Key`. Akses positif endpoint terlindungi pada production **tidak diuji ulang** untuk persiapan handover ini.
 
-| Method | Path | Auth | Use |
+| Metode | Jalur | Kunci | Isi respons |
 |---|---|---|---|
-| GET | `/health` | No | Process-level health only; does not prove DB/model readiness. |
-| GET | `/ready` | No | Database readiness check. |
-| GET | `/api/v1/reference-data` | Yes | Target calories, nutrient priorities, allergens. |
-| GET | `/api/v1/foods` | Yes | Food catalogue with nutrition and recorded allergen relations. |
-| GET | `/api/v1/foods/{id_makanan}` | Yes | One catalogue item. |
-| GET | `/api/v1/foods/statistics` | Yes | Catalogue-quality summary. |
-| POST | `/api/v1/recommendations/content-based` | Yes | Prototype CBF baseline; stateless recommendation response. |
-| POST | `/api/v1/recommendations/hybrid` | Yes | Primary endpoint for the final academic demo. |
+| GET | `/health` | Tidak | `status="ok"`, `aplikasi`, `versi`, `lingkungan`; hanya proses. |
+| GET | `/ready` | Tidak | `status="ready"`, `database="connected"`; bukan uji model. |
+| GET | `/api/v1/reference-data` | Ya | Array `target_kalori` (`id_target`, `nama_kategori`), `prioritas_nutrisi` (`id_prioritas`, `nama_prioritas`), `alergen` (`id_alergen`, `nama_alergen`). |
+| GET | `/api/v1/foods` | Ya | `total` sama dengan panjang `items`; tiap elemen objek makanan. |
+| GET | `/api/v1/foods/{id_makanan}` | Ya | Satu objek makanan langsung, bukan pembungkus `items`. ID tidak ditemukan: 404. |
+| GET | `/api/v1/foods/statistics` | Ya | `total_makanan`, `makanan_dengan_informasi_gizi`, `makanan_tanpa_informasi_gizi`, `kelompok_kalori`, `data_alergen` (`total_relasi`, `status_verifikasi`, `catatan`). |
+| POST | `/api/v1/recommendations/content-based` | Ya | Pembanding berbasis konten (CBF), `mode="prototipe"`, `versi_aturan`. |
+| POST | `/api/v1/recommendations/hybrid` | Ya | Rekomendasi utama, `mode="hybrid_eksploratif"`, `versi_model`, `versi_dataset`, `metode_digunakan`, `fallback_digunakan`, `alpha`. |
 
-Recommendation request body:
+## Makanan dan relasi
+
+Makanan memuat `id_makanan` (integer), `nama_makanan`, `deskripsi_porsi`, `sumber_data`, `versi_dataset` (teks), `berat_porsi_gram`, `kelompok_kalori`, `label_prioritas` (teks atau null), `informasi_gizi` (objek atau null) dan `alergen` (array). Gizi per porsi: `kalori` (kkal), `protein`, `karbohidrat`, `lemak` (gram). Desimal gizi dan berat dikirim sebagai **string**, bukan skor.
+
+Relasi memuat `id_alergen`, `nama_alergen`, `status_verifikasi`, serta `bahan_penyebab`, `status_sumber`, `sumber_katalog`, `url_sumber_katalog`, `tanggal_telaah_sumber` (YYYY-MM-DD) dan `catatan_sumber` yang dapat bernilai null. [Makna sumber dan batas verifikasi](DATASET_INFORMATION.md).
+
+## Permintaan kedua POST
 
 ```json
-{"target_kalori_id":2,"prioritas_id":1,"status_alergi":false,"alergen_ids":[]}
+{"target_kalori_id":2,"prioritas_id":1,"status_alergi":true,"alergen_ids":[1,2]}
 ```
 
-Hybrid response contains `versi_model`, `versi_dataset`, `metode_digunakan`, `fallback_digunakan`, `alpha`, `jumlah_kandidat`, `kandidat`, `pesan_kosong`, and `peringatan`. Each candidate contains food identity, portion, nutrition, `skor_content_based`, nullable `skor_ml`, and `skor_hybrid`.
+`target_kalori_id` dan `prioritas_id` masing-masing satu integer positif dari referensi. `status_alergi` boolean. Kirim `alergen_ids` sebagai array integer positif unik: kosong jika `false`, minimal satu jika `true`. FastAPI memakai `[]` jika daftar tidak dikirim; proksi Laravel mewajibkan kolom tersebut.
 
-The live OpenAPI file is included as `openapi.json`; use it as the source of field-level contract. The current live OpenAPI describes Decimal nutrition values as strings and scores as numbers.
+## Respons rekomendasi
 
-# Contract/version note
+- `jumlah_kandidat` sama dengan panjang `kandidat` (0–3). `pesan_kosong` berisi teks jika kosong, selain itu null. Tampilkan `peringatan`. Hasil kosong bukan kegagalan HTTP.
+- Kandidat memuat ID, nama, deskripsi dan berat porsi seperti makanan; empat kolom gizi berada langsung di kandidat. `skor_content_based` angka 0–100. CBF juga mengirim `skor_kalori` dan `skor_prioritas` (0–1).
+- Hybrid menambahkan `skor_ml` (angka 0–100 atau null saat fallback) dan `skor_hybrid` (angka 0–100). `alpha` angka 0–1. [Rumus dan mode cadangan](MODEL_CARD.md).
+- Peringkat adalah posisi array mulai 1. Skor utama menurun, jika sama `id_makanan` menaik. Jangan urutkan kembali setelah pembulatan.
 
-The checked-in `openapi.json` is a snapshot whose descriptive text refers to catalogue revision R1. It is not the live contract for the current demo dataset: authenticated live API evidence reports `food-v2-demo-PD11-R2`. Keep this discrepancy explicit; do not edit the historical snapshot to imply it was freshly generated from the R2 deployment. The deployment's current `/openapi.json` is authoritative for its HTTP schema, while `versi_dataset` in API responses identifies the served catalogue version.
+`openapi.json` dalam paket disinkronkan dengan production saat handover; tetap periksa `/openapi.json` pada instans tujuan untuk perubahan kontrak. Versi dataset aktual dibaca dari response, bukan disimpulkan dari dokumen.

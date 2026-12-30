@@ -53,6 +53,7 @@ class AiApiController extends Controller
 
         try {
             $request = Http::acceptJson()
+                ->withoutRedirecting()
                 ->withHeader('X-API-Key', $token)
                 ->connectTimeout((int) config('services.nutrirec_ai.connect_timeout', 5))
                 ->timeout((int) config('services.nutrirec_ai.timeout', 30));

@@ -54,7 +54,8 @@ export async function requestApi(path, options = {}, fetcher = fetch) {
         let body = null;
         try { body = await response.json(); } catch { /* Server may return non-JSON errors. */ }
         if (!response.ok) {
-            const detail = typeof body?.detail === 'string' ? body.detail : '';
+            const detail = typeof body?.detail === 'string' ? body.detail
+                : [400, 422, 502, 503].includes(response.status) && typeof body?.message === 'string' ? body.message : '';
             if (response.status === 400) throw new Error(detail || 'Pilihan referensi tidak tersedia.');
             if (response.status === 422) throw new Error(detail || 'Pilihan belum valid. Periksa target, prioritas, dan alergi Anda.');
             if (response.status === 503) throw new Error(detail || 'Layanan rekomendasi atau database sementara tidak tersedia.');
@@ -107,13 +108,9 @@ async function setupChoices(formId, containerId, field, apiField, idField, label
     const container = document.getElementById(containerId);
     const submit = document.querySelector(`button[form="${formId}"]`) || form.querySelector('button[type="submit"]');
     if (!form || !container || !submit) return;
-    const notice = element('p', 'Memuat pilihan dari layanan…');
-
-notice.setAttribute('role', 'status');
-
-if (type !== 'checkbox') {
-    container.before(notice);
-}
+    const notice = form.querySelector('#allergy-selection-count') || element('p');
+    notice.setAttribute('role', 'status');
+    if (!notice.isConnected) container.before(notice);
     submit.disabled = true;
     container.replaceChildren();
     const retry = element('button', 'Coba lagi', 'btn-back');
@@ -196,8 +193,6 @@ if (description) {
                     const count = container.querySelectorAll('input:checked').length;
                     notice.textContent = count ? `${count} bahan dipilih.` : 'Pilih minimal satu bahan untuk melanjutkan.';
                     submit.disabled = count === 0;
-                    const countDisplay = document.getElementById('allergy-selection-count');
-                    if (countDisplay) countDisplay.textContent = notice.textContent;
                 };
                 container.onchange = updateSelection;
                 updateSelection();
@@ -255,7 +250,15 @@ async function submitRecommendation() {
         const state = readState(); delete state.result; saveState(state);
         try {
             const payload = makePayload(state);
-            const response = await requestApi('/ai/recommendations/hybrid', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            const response = await requestApi('/ai/recommendations/hybrid', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                body: JSON.stringify(payload),
+            });
             if (!isValidHybridApiResponse(response)) throw new Error('Struktur respons rekomendasi hybrid tidak sesuai dengan kontrak AI Backend.');
             state.result = response; saveState(state); location.replace('/hasil');
         } catch (error) {
@@ -274,6 +277,7 @@ function showEmptyState() {
     const summary = document.getElementById('empty-summary');
     const message = document.getElementById('empty-message');
     if (message && state.result?.pesan_kosong) message.textContent = state.result.pesan_kosong;
+    if (message && state.result?.peringatan) message.after(element('p', state.result.peringatan, 'body-copy'));
     if (summary) {
         for (const text of [`Kalori: ${state.target?.label || '-'}`, `Prioritas: ${state.prioritas?.label || '-'}`, `Alergi: ${state.status_alergi ? (state.alergen || []).map(x => x.label).join(', ') : 'Tidak ada'}`]) summary.append(element('span', text));
     }
@@ -293,6 +297,18 @@ function showResult() {
     const summary = document.getElementById('result-summary');
     for (const text of [`Kalori: ${state.target?.label || '-'}`, `Prioritas: ${state.prioritas?.label || '-'}`]) summary.append(element('span', text));
     summary.append(element('span', `Alergi: ${state.status_alergi ? (state.alergen || []).map(x => x.label).join(', ') : 'Tidak ada'}`));
+    const sourceInfo = element('button', 'ⓘ', 'allergen-source-info');
+    sourceInfo.type = 'button';
+    sourceInfo.setAttribute('aria-label', 'Informasi sumber dan batasan alergen');
+    sourceInfo.setAttribute('aria-expanded', 'false');
+    const details = element('p', `Sumber akademik sekunder. ${result.peringatan}`, 'body-copy');
+    details.hidden = true;
+    sourceInfo.addEventListener('click', () => {
+        details.hidden = !details.hidden;
+        sourceInfo.setAttribute('aria-expanded', String(!details.hidden));
+    });
+    summary.append(sourceInfo);
+    summary.after(details);
     const grid = document.getElementById('result-grid');
     grid.dataset.candidateCount = String(result.kandidat.length);
     rankRecommendationCandidates(result.kandidat).forEach(({ candidate: item, rank: peringkatAsli }) => {

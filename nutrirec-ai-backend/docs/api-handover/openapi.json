@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "NutriRec AI — Backend",
-    "description": "Backend sistem rekomendasi nutrisi berbasis kiosk vending machine. PBL PD11 | Revisi PD11-R1.",
+    "description": "Backend sistem rekomendasi nutrisi berbasis kiosk vending machine. PBL PD11 | Revisi PD11-R2. Dukungan sumber akademik bukan persetujuan ahli atau jaminan keamanan alergi.",
     "version": "0.1.0"
   },
   "paths": {
@@ -20,6 +20,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "type": "object",
                   "title": "Response Statistik Katalog Makanan Api V1 Foods Statistics Get"
                 }
@@ -322,6 +323,61 @@
               }
             ],
             "title": "Bahan Penyebab"
+          },
+          "status_sumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Sumber"
+          },
+          "sumber_katalog": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sumber Katalog"
+          },
+          "url_sumber_katalog": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Sumber Katalog"
+          },
+          "tanggal_telaah_sumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tanggal Telaah Sumber"
+          },
+          "catatan_sumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catatan Sumber"
           }
         },
         "type": "object",
@@ -975,6 +1031,13 @@
           "type": {
             "type": "string",
             "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
           }
         },
         "type": "object",

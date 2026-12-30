@@ -34,6 +34,7 @@ test('respons kosong dan kesalahan domain maupun internal ditangani', async () =
     assert.equal(result.pesan_kosong, 'kosong');
     await assert.rejects(requestApi('/test', {}, async () => ({ ok: false, status: 400, json: async () => ({ detail: 'Referensi tidak tersedia' }) })), /Referensi tidak tersedia/);
     await assert.rejects(requestApi('/test', {}, async () => ({ ok: false, status: 422, json: async () => ({ detail: [{}] }) })), /belum valid/);
+    await assert.rejects(requestApi('/test', {}, async () => ({ ok: false, status: 503, json: async () => ({ message: 'Proxy tidak tersedia' }) })), /Proxy tidak tersedia/);
     await assert.rejects(requestApi('/test', {}, async () => ({ ok: false, status: 500, json: async () => { throw new Error('not JSON'); } })), /sedang bermasalah/);
     await assert.rejects(requestApi('/test', {}, async () => { throw new TypeError('network'); }), /terhubung/);
 });
@@ -61,6 +62,28 @@ test('response hybrid penuh mensyaratkan model metadata dan semua skor aktual', 
     assert.equal(isValidHybridApiResponse({ ...response, kandidat: [{ ...response.kandidat[0], skor_hybrid: '75' }] }), false);
     assert.equal(isValidHybridApiResponse({ ...response, kandidat: [{ ...response.kandidat[0], kalori: null }] }), false);
     assert.equal(isValidHybridApiResponse({ ...response, fallback_digunakan: true }), false);
+});
+
+test('hasil kosong mempertahankan pesan dan peringatan alergen sebagai teks', async () => {
+    const result = { versi_model: 'RF', versi_dataset: 'uji', metode_digunakan: 'hybrid',
+        fallback_digunakan: false, alpha: 0.5, jumlah_kandidat: 0, kandidat: [],
+        peringatan: 'Risiko kontaminasi silang.', pesan_kosong: 'Tidak ada kandidat.' };
+    assert.equal(isValidHybridApiResponse(result), true);
+    const inserted = [];
+    const message = { after: node => inserted.push(node.textContent) };
+    globalThis.location = { pathname: '/tidakditemukan' };
+    globalThis.sessionStorage = { getItem: () => JSON.stringify({ result }) };
+    globalThis.document = { querySelectorAll: () => [], createElement: () => ({}),
+        getElementById: id => id === 'empty-message' ? message : null };
+    try {
+        await import('../resources/js/app.js?empty-allergen-test');
+        assert.equal(message.textContent, result.pesan_kosong);
+        assert.deepEqual(inserted, [result.peringatan]);
+    } finally {
+        delete globalThis.document;
+        delete globalThis.sessionStorage;
+        delete globalThis.location;
+    }
 });
 
 test('CBF fallback is explicit and cannot be presented as full hybrid', () => {

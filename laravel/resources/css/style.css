@@ -3251,7 +3251,7 @@ button:disabled,
 .screen-allergy-question .allergy-question-buttons .primary,
 .screen-allergy-question .allergy-question-buttons .secondary {
     opacity: 0;
-    animation: allergyButtonReveal 700ms ease forwards;
+    animation: allergyButtonReveal 700ms ease both;
 }
 
 .screen-allergy-question .allergy-question-buttons .primary {

@@ -18,6 +18,10 @@ htmlcov/
 *.db
 *.sqlite
 *.sqlite3
+NutriRec-Backups/
+nutrirec_hybrid_demo-*.sql*
+nutrirec_hybrid_demo-*.sha256
+nutrirec-ai-backend/NutriRec_AI_Local.postman_environment.json
 *.log
 *.tmp
 *.swp
