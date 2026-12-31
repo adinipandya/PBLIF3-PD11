@@ -5,6 +5,9 @@ Konfigurasi pytest dan fixture bersama.
 Menggunakan SQLite in-memory agar test bisa dijalankan tanpa MySQL.
 """
 
+import os
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -15,6 +18,16 @@ from app.models import Makanan, InformasiGizi, Alergen, KandunganAlergen
 from app.models import TargetKalori, PrioritasNutrisi
 from app.db.session import get_db
 from app.main import app
+
+@pytest.fixture
+def artifact_root():
+    return Path(os.environ.get("NUTRIREC_TEST_ARTIFACT_ROOT", Path(__file__).resolve().parents[2]))
+
+
+@pytest.fixture
+def food_csv(artifact_root):
+    return artifact_root / "data/DatasetMakanan.csv"
+
 
 # ── Engine SQLite in-memory ───────────────────────────────────────────────────
 SQLALCHEMY_TEST_URL = "sqlite:///:memory:"
@@ -59,9 +72,15 @@ def client(db_session: Session) -> TestClient:
             pass
 
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
+    from app.core import security
+    original = security.get_settings
+    security.get_settings = lambda: type("TestSettings", (), {"APP_ENV": "development", "API_ACCESS_TOKEN": None})()
+    try:
+        with TestClient(app) as c:
+            yield c
+    finally:
+        security.get_settings = original
+        app.dependency_overrides.clear()
 
 
 # ── Data fixture ──────────────────────────────────────────────────────────────

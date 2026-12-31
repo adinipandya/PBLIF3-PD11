@@ -10,6 +10,7 @@ import sys
 import numpy as np
 from sqlalchemy.orm import Session
 
+from app.core.allergen_review import PESAN_KOSONG
 from app.services.makanan_service import urutkan_katalog_kandidat
 from app.models.referensi import PrioritasNutrisi, TargetKalori
 from app.core.recommendation_rules import NUTRIENT_PRIORITIES
@@ -280,9 +281,7 @@ def rekomendasi_hybrid(db: Session, permintaan) -> dict:
             "fallback_digunakan": False,
             "jumlah_kandidat": 0,
             "kandidat": [],
-            "pesan_kosong": (
-                "Tidak ada kandidat yang lolos filter alergi dan validasi gizi."
-            ),
+            "pesan_kosong": getattr(kandidat_cb, 'pesan', PESAN_KOSONG),
         }
 
     # Keep one row per food even if a future repository query introduces a join

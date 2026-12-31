@@ -13,7 +13,7 @@ from app.db.session import get_db
 from app.schemas.makanan import MakananResponse, MakananListResponse, AlergenRingkas
 from app.services.makanan_service import get_semua_makanan, get_makanan_detail
 from app.models.makanan import Makanan
-from app.models.alergen import KandunganAlergen
+from app.core.allergen_review import BELUM, kategori_ditinjau
 
 router = APIRouter(prefix="/foods", tags=["Makanan"])
 
@@ -26,8 +26,21 @@ def _to_response(makanan: Makanan) -> MakananResponse:
             AlergenRingkas(
                 id_alergen=ka.alergen.id_alergen,
                 nama_alergen=ka.alergen.nama_alergen,
-                status_verifikasi=ka.status_verifikasi,
+                status_verifikasi=(
+                    ka.status_verifikasi
+                    if ka.status_verifikasi in {"Diperiksa pengelola", "Perlu pemeriksaan lanjutan"}
+                    or kategori_ditinjau(ka, makanan.versi_dataset) is not None
+                    else BELUM
+                ),
                 bahan_penyebab=ka.bahan_penyebab,
+                status_sumber=ka.status_sumber,
+                sumber_katalog=ka.sumber_katalog,
+                url_sumber_katalog=ka.url_sumber_katalog,
+                tanggal_telaah_sumber=(
+                    ka.tanggal_telaah_sumber.isoformat()
+                    if ka.tanggal_telaah_sumber else None
+                ),
+                catatan_sumber=ka.catatan_sumber,
             )
         )
     return MakananResponse(

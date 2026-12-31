@@ -8,6 +8,13 @@ from app.services import hybrid_service
 from tests.test_recommendations import _buat_menu
 
 
+@pytest.fixture(autouse=True)
+def model_directories(monkeypatch, artifact_root):
+    for name in ("MODEL_DIR", "CANDIDATE_MODEL_DIR", "CATALOG_PATH", "SPLIT_MANIFEST_PATH", "SURVEY_PATH"):
+        relative = getattr(hybrid_service, name).relative_to(hybrid_service.REPO_ROOT)
+        monkeypatch.setattr(hybrid_service, name, artifact_root / relative)
+
+
 class StubPipeline:
     named_steps = {"model": SimpleNamespace(classes_=np.array([1, 2, 3, 4]))}
 
@@ -21,13 +28,8 @@ class StubPipeline:
 
 def _seed_hybrid_foods(db):
     for food_id, protein in zip(range(101, 106), (24, 22, 20, 18, 16)):
-        _buat_menu(db, food_id, f"Menu {food_id}", 400, protein, 40, 10, "Sedang")
-        db.add(KandunganAlergen(
-            id_makanan=food_id,
-            id_alergen=1 if food_id == 101 else 2,
-            status_verifikasi="Terverifikasi",
-            bahan_penyebab="bahan uji",
-        ))
+        _buat_menu(db, food_id, f"Menu {food_id}", 400, protein, 40, 10, "Sedang",
+                   [3, 1 if food_id == 101 else 2])
     db.flush()
 
 
@@ -614,8 +616,15 @@ def test_hybrid_tie_breaks_by_food_id_and_removes_duplicate_candidates(
     response = client.post("/api/v1/recommendations/hybrid", json=_payload())
 
     assert response.status_code == 200
-    ids = [item["id_makanan"] for item in response.json()["kandidat"]]
+    candidates = response.json()["kandidat"]
+    ids = [item["id_makanan"] for item in candidates]
+    scores = [item["skor_hybrid"] for item in candidates]
+    # The constant CBF score and StubPipeline probabilities force an exact tie;
+    # this assertion proves that the ID tie-break is actually exercised.
+    assert len(scores) == 3
+    assert len(set(scores)) == 1
     assert ids == [101, 102, 103]
+    assert ids == sorted(ids)
     assert len(ids) == len(set(ids))
 
 

@@ -59,6 +59,8 @@ def test_demo_can_rank_unverified_catalog_but_still_excludes_selected_allergen(
     assert no_selected_allergen.status_code == 200
     assert no_selected_allergen.json()["jumlah_kandidat"] == 3
     assert "MODE DEMO" in no_selected_allergen.json()["peringatan"]
+    assert "belum diverifikasi oleh pihak kompeten" in no_selected_allergen.json()["peringatan"]
+    assert "kontaminasi silang" in no_selected_allergen.json()["peringatan"]
 
     selected_recorded_allergen = client.post(
         "/api/v1/recommendations/hybrid",

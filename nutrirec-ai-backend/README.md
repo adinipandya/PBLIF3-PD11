@@ -1,5 +1,13 @@
 # NutriRec AI Backend
 
+Phase 21: dokumentasi khusus UI, proxy Laravel aktual, kontrak OpenAPI production, koleksi/environment Postman dan contoh integrasi tersedia di [paket handover](docs/api-handover/UI_TEAM_HANDOFF.md). Browser hanya memiliki proxy Laravel `/ai/reference-data` dan `/ai/recommendations/hybrid`; API key tetap server-side. Protected production requests sengaja tidak diuji saat penyusunan dokumen.
+
+Phase 19: dari direktori backend jalankan `.venv/bin/python scripts/qa_hybrid_docker.py` setelah Docker aktif. Skrip membangun dari folder saudara `NutriRec-AI-Railway-Hybrid`, bukan root penelitian. [Panduan rilis, pemulihan dan Git](docs/DEPLOYMENT_READINESS_REPORT.md).
+
+[Validasi sistem lokal](docs/FINAL_SYSTEM_VALIDATION_REPORT.md) · [Katalog 42/52](docs/DATASET_RECONCILIATION_REPORT.md) · [Panduan rilis](docs/DEPLOYMENT_READINESS_REPORT.md)
+
+Demo PBL menggunakan profil `phase5_run_002`, `APP_ENV=demo`, `DEMO_MODE=true`, basis data demo terpisah dan autentikasi server. Mode development bukan pengganti demo: katalog tanpa bukti verifikasi dapat menghasilkan nol kandidat. Revisi `0008` menambahkan metadata sumber NutriNusa, bukan persetujuan ahli. Impor audit terpisah dari startup.
+
 Backend API **Sistem Personalisasi Nutrisi Berbasis AI** untuk mesin penjual makanan panas
 otomatis (kiosk vending machine).
 
@@ -221,9 +229,17 @@ Atau dengan `python -m uvicorn app.main:app --reload`.
 
 ## 8. Pengujian
 
+Jalankan dari direktori backend dengan virtual environment aktif. Untuk worktree terpisah, arahkan `NUTRIREC_TEST_ARTIFACT_ROOT` ke root lokal tepercaya yang memuat katalog `data/DatasetMakanan.csv` dan `data/Dataset_makanan.xlsx`, model legacy dan Phase 5 run 002 di bawah `data/`, serta `nutrirec-ai-backend/docs/{NutriRec_Audit_52,ALLERGEN_REVIEW_SHEET}.csv`. Tanpa variabel ini, tes memakai root checkout saat ini. Jangan salin model atau data privat ke Git. Jangan gunakan model joblib dari sumber yang tidak dipercaya.
+
 ```bash
-pytest
+export NUTRIREC_TEST_ARTIFACT_ROOT=/path/to/trusted/project
+DATABASE_URL='sqlite:///:memory:' APP_ENV=development python -m pytest -q \
+  tests/test_hybrid_recommendations.py tests/test_allergen_catalog.py \
+  tests/test_source_audit_import.py tests/test_import_dataset_relations.py \
+  tests/test_allergen_owner_migration.py tests/test_process_survey_version.py
 ```
+
+Variabel ini hanya mengatur fixture tes di atas, bukan lokasi data aplikasi. Tes riset lain dapat memerlukan snapshot survei dan hasil eksperimen privat di checkout masing-masing.
 
 Tes backend mencakup health check, foods API, reference data, validasi personalisasi,
 CBF, endpoint hybrid, pemuatan/inferensi model, skor, alergi, hasil kosong, dan artefak.

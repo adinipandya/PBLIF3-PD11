@@ -4,6 +4,8 @@ Uji endpoint prototipe rekomendasi content-based
 (POST /api/v1/recommendations/content-based).
 """
 
+import json
+from datetime import datetime
 from decimal import Decimal
 
 import pytest
@@ -15,6 +17,20 @@ from app.models.makanan import InformasiGizi
 from app.models.referensi import PrioritasNutrisi
 
 # ─── Helper seeder ────────────────────────────────────────────────────────────
+
+def _bukti_uji(absent_ids, version="fix-PD11-R1"):
+    return dict(
+        id_pengelola="fixture-only", waktu_verifikasi=datetime.now().replace(microsecond=0),
+        sumber_bukti="fixture-only", catatan_verifikasi=json.dumps({
+            "versi_dataset": version, "keputusan": "Disetujui", "konflik_selesai": True,
+            "kualifikasi": "fixture", "bukti_komposisi": "fixture", "catatan": "fixture",
+            "bukti_persetujuan": "fixture", "kontaminasi_silang_ditinjau": True,
+            "status_kontaminasi": "Risiko terkendali", "sumber_id": "fixture",
+            "akses_tanggal": datetime.now().date().isoformat(),
+            "bahan_ditinjau": list(range(1, 12)), "id_dinyatakan_tidak_ada": absent_ids,
+        }),
+    )
+
 
 def _buat_menu(
     db,
@@ -55,13 +71,16 @@ def _buat_menu(
         )
     )
     # Default fixtures have known allergen data; pass [] to model missing relations.
-    for id_alergen in [3] if allergen_ids is None else allergen_ids:
+    present = [3] if allergen_ids is None else allergen_ids
+    absent = sorted({1, 2, 3} - set(present))
+    for id_alergen in present:
         db.add(
             KandunganAlergen(
                 id_makanan=id_makanan,
                 id_alergen=id_alergen,
                 status_verifikasi=status,
                 bahan_penyebab="bahan pengujian",
+                **(_bukti_uji(absent) if status == "Terverifikasi" else {}),
             )
         )
     db.flush()
@@ -234,7 +253,7 @@ def test_rekomendasi_alergi_tunggal_menolak_data_tidak_aman(
 
 
 def test_rekomendasi_tanpa_alergi_menolak_data_alergen_tidak_diketahui(
-    client: TestClient, db_session, seed_referensi
+    client: TestClient, db_session, seed_referensi, monkeypatch
 ):
     _buat_menu(
         db_session, 401, "Menu Terverifikasi",
@@ -252,10 +271,13 @@ def test_rekomendasi_tanpa_alergi_menolak_data_alergen_tidak_diketahui(
         [],
     )
 
+    from app.services import makanan_service
+    from types import SimpleNamespace
+    monkeypatch.setattr(makanan_service, "get_settings", lambda: SimpleNamespace(APP_ENV="demo", DEMO_MODE=True))
     resp = _kirim_permintaan(client, status_alergi=False)
 
     assert resp.status_code == 200
-    assert [item["id_makanan"] for item in resp.json()["kandidat"]] == [401]
+    assert [item["id_makanan"] for item in resp.json()["kandidat"]] == [401, 402]
 
 
 def test_rekomendasi_alergi_multi_mengeluarkan_semua_id_pilihan(client: TestClient, db_session, seed_referensi):
@@ -351,6 +373,7 @@ def test_rekomendasi_prioritas_normalisasi_memakai_katalog_sebelum_filter_alergi
     items = resp.json()["kandidat"]
     assert [item["id_makanan"] for item in items] == [101]
     assert float(items[0]["skor_prioritas"]) == 0.0
+    assert "tidak menjamin makanan bebas alergen" in resp.json()["peringatan"]
 
 def test_rekomendasi_menolak_nutrisi_tidak_valid(client: TestClient, db_session, seed_referensi):
     _buat_menu(db_session, 101, "Menu Energi Makro Nol", 400, 0, 0, 0, "Sedang")

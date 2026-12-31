@@ -3,7 +3,7 @@ scripts/import_dataset.py
 Skrip impor dataset makanan dari file Excel ke database MySQL.
 
 Cara pakai:
-  python scripts/import_dataset.py --file path/ke/Dataset_makanan_revisi.xlsx
+  python scripts/import_dataset.py --file ../data/Dataset_makanan.xlsx
 
 Fitur:
   - Membaca sheet "Dataset" dari Excel
@@ -25,7 +25,7 @@ Pemetaan kolom Excel → database:
   Kolom L (PRIORITAS)   → label_prioritas
   Kolom M (ALERGEN)     → kandungan_alergen (daftar tercatat)
   Kolom N (SUMBER DATA) → sumber_data
-  Kolom O (STATUS AL.)  → status_verifikasi di kandungan_alergen
+  Kolom O (STATUS AL.)  → bukan bukti; relasi baru selalu belum diverifikasi
   Kolom P (CATATAN)     → catatan_verifikasi di kandungan_alergen
 
 BERAT PORSI:
@@ -52,12 +52,13 @@ if env_file.exists():
     from dotenv import load_dotenv
     load_dotenv(env_file)
 
-from sqlalchemy import select, text
+from sqlalchemy import select
+from scripts.import_dataset import tambahkan_relasi_alergen_baru, parse_alergen_tercatat as parse_katalog
 from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal, engine
 from app.models.makanan import Makanan, InformasiGizi
-from app.models.alergen import Alergen, KandunganAlergen
+from app.models.alergen import Alergen
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -303,11 +304,7 @@ def jalankan_impor(xlsx_path: str, dry_run: bool = False) -> None:
 
             # Alergen (kolom M)
             alergen_teks = rec.get("M", "")
-            alergen_list = parse_alergen_tercatat(alergen_teks)
-
-            # Status verifikasi (kolom O)
-            status_ver = rec.get("O", "Belum diverifikasi") or "Belum diverifikasi"
-            status_ver = status_ver.strip()
+            alergen_list = parse_katalog(alergen_teks)
 
             # Catatan verifikasi (kolom P)
             catatan_ver = rec.get("P", "").strip() if rec.get("P") else None
@@ -328,7 +325,6 @@ def jalankan_impor(xlsx_path: str, dry_run: bool = False) -> None:
                 "kelompok_kalori": kelompok_kalori,
                 "label_prioritas": label_prioritas,
                 "alergen_list": alergen_list,
-                "status_verifikasi": status_ver,
                 "catatan_verifikasi": catatan_ver,
                 "versi_dataset": settings.DATASET_VERSION,
             })
@@ -413,31 +409,12 @@ def jalankan_impor(xlsx_path: str, dry_run: bool = False) -> None:
                     gizi_ada.protein = d["protein"]
                 n_update += 1
 
-            # Hapus kandungan_alergen lama untuk makanan ini, lalu isi ulang
-            db.execute(
-                text(
-                    "DELETE FROM kandungan_alergen WHERE id_makanan = :id"
-                ),
-                {"id": d["id_makanan"]},
+            missing = set(d["alergen_list"]) - alergen_db.keys()
+            if missing:
+                raise ValueError("Alergen referensi tidak ditemukan: " + ", ".join(sorted(missing)))
+            tambahkan_relasi_alergen_baru(
+                db, d["id_makanan"], d["alergen_list"], alergen_db, d["catatan_verifikasi"]
             )
-            db.flush()
-
-            for nama_al in d["alergen_list"]:
-                al_obj = alergen_db.get(nama_al)
-                if al_obj is None:
-                    print(
-                        f"  [PERINGATAN] Alergen '{nama_al}' tidak ditemukan "
-                        f"di database. Lewati."
-                    )
-                    continue
-                ka = KandunganAlergen(
-                    id_makanan=d["id_makanan"],
-                    id_alergen=al_obj.id_alergen,
-                    status_verifikasi=d["status_verifikasi"],
-                    bahan_penyebab=nama_al.lower(),
-                    catatan_verifikasi=d["catatan_verifikasi"],
-                )
-                db.add(ka)
 
         db.commit()
         print(f"\nImpor selesai: {n_baru} baris baru, {n_update} baris diperbarui.")
@@ -470,7 +447,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--file",
         required=True,
-        help="Path ke file Excel (Dataset_makanan_revisi.xlsx)",
+        help="Path ke file Excel katalog aktif (Dataset_makanan.xlsx)",
     )
     parser.add_argument(
         "--dry-run",

@@ -20,14 +20,6 @@ def get_all_makanan(db: Session) -> list[Makanan]:
         .options(
             joinedload(Makanan.informasi_gizi),
             joinedload(Makanan.kandungan_alergen)
-            .load_only(
-                KandunganAlergen.id_makanan,
-                KandunganAlergen.id_alergen,
-                KandunganAlergen.status_verifikasi,
-                KandunganAlergen.bahan_penyebab,
-                KandunganAlergen.catatan_verifikasi,
-                KandunganAlergen.dibuat_pada,
-            )
             .joinedload(KandunganAlergen.alergen),
         )
         .order_by(Makanan.id_makanan)
@@ -43,14 +35,6 @@ def get_makanan_by_id(db: Session, id_makanan: int) -> Makanan | None:
         .options(
             joinedload(Makanan.informasi_gizi),
             joinedload(Makanan.kandungan_alergen)
-            .load_only(
-                KandunganAlergen.id_makanan,
-                KandunganAlergen.id_alergen,
-                KandunganAlergen.status_verifikasi,
-                KandunganAlergen.bahan_penyebab,
-                KandunganAlergen.catatan_verifikasi,
-                KandunganAlergen.dibuat_pada,
-            )
             .joinedload(KandunganAlergen.alergen),
         )
     )

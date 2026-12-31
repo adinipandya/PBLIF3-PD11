@@ -25,7 +25,7 @@ app = FastAPI(
     title="NutriRec AI — Backend",
     description=(
         "Backend sistem rekomendasi nutrisi berbasis kiosk vending machine. "
-        "PBL PD11 | Revisi PD11-R1."
+        "PBL PD11 | Revisi PD11-R2. Dukungan sumber akademik bukan persetujuan ahli atau jaminan keamanan alergi."
     ),
     version="0.1.0",
     docs_url="/docs",

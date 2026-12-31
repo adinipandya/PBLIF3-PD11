@@ -15,7 +15,7 @@ Status "Belum diverifikasi" berarti item HARUS DIKELUARKAN dari hasil
 pada mode operasional jika pengguna menyatakan memiliki alergi.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     CheckConstraint,
@@ -94,7 +94,8 @@ class KandunganAlergen(Base):
         String(30),
         nullable=False,
         default="Belum diverifikasi",
-        comment="'Belum diverifikasi' | 'Terverifikasi'",
+        server_default="Belum diverifikasi",
+        comment="'Belum diverifikasi' | 'Diperiksa pengelola' | 'Terverifikasi' | 'Perlu pemeriksaan lanjutan'",
     )
     bahan_penyebab: Mapped[str | None] = mapped_column(
         String(300),
@@ -121,6 +122,11 @@ class KandunganAlergen(Base):
         nullable=True,
         comment="Identitas pengelola yang melakukan verifikasi",
     )
+    status_sumber: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    sumber_katalog: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    url_sumber_katalog: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tanggal_telaah_sumber: Mapped[date | None] = mapped_column(nullable=True)
+    catatan_sumber: Mapped[str | None] = mapped_column(Text, nullable=True)
     dibuat_pada: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
@@ -135,8 +141,13 @@ class KandunganAlergen(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "status_verifikasi IN ('Belum diverifikasi', 'Terverifikasi')",
+            "status_verifikasi IN ('Belum diverifikasi', 'Diperiksa pengelola', "
+            "'Terverifikasi', 'Perlu pemeriksaan lanjutan')",
             name="ck_kandungan_status_valid",
+        ),
+        CheckConstraint(
+            "status_sumber IS NULL OR status_sumber IN ('Tag eksplisit', 'Nama atau uraian', 'Belum pasti')",
+            name="ck_kandungan_status_sumber_valid",
         ),
         Index("ix_kandungan_makanan", "id_makanan"),
         Index("ix_kandungan_alergen", "id_alergen"),

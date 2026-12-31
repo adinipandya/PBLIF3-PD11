@@ -1,0 +1,979 @@
+{
+  "info": {
+    "_postman_id": "nutrirec-ai-hybrid-phase18",
+    "name": "NutriRec AI API — Production Contract",
+    "description": "Based on live OpenAPI. Production base URL is configured; API key is blank. Protected requests require a valid private credential, which is not bundled. Never share a populated environment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://nutrirec-ai-hybrid-api-production.up.railway.app"
+    },
+    {
+      "key": "api_key",
+      "value": ""
+    },
+    {
+      "key": "id_makanan",
+      "value": "10"
+    },
+    {
+      "key": "total_makanan",
+      "value": ""
+    },
+    {
+      "key": "total_relasi",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Kesehatan dan kesiapan",
+      "item": [
+        {
+          "name": "Proses aktif",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/health",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test('Status proses demo', () => {",
+                  "  pm.expect(d.status).to.eql('ok');",
+                  "  pm.expect(d.lingkungan).to.eql('demo');",
+                  "  ['aplikasi', 'versi'].forEach(k => pm.expect(d[k]).to.be.a('string').and.not.empty);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Koneksi basis data",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/ready",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test('Basis data siap', () => {",
+                  "  pm.expect(d.status).to.eql('ready');",
+                  "  pm.expect(d.database).to.eql('connected');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Referensi dan katalog",
+      "item": [
+        {
+          "name": "Referensi untuk profil uji",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/reference-data",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test('Daftar referensi dan ID demo tersedia', () => {",
+                  "  for (const [rows, id, label, required] of [",
+                  "    [d.target_kalori, 'id_target', 'nama_kategori', [2]],",
+                  "    [d.prioritas_nutrisi, 'id_prioritas', 'nama_prioritas', [1]],",
+                  "    [d.alergen, 'id_alergen', 'nama_alergen', [1, 2]]",
+                  "  ]) {",
+                  "    pm.expect(rows).to.be.an('array').and.not.empty;",
+                  "    const ids = rows.map(x => x[id]);",
+                  "    pm.expect(new Set(ids).size).to.eql(rows.length);",
+                  "    pm.expect(ids).to.include.members(required);",
+                  "    rows.forEach(x => {",
+                  "      pm.expect(Number.isInteger(x[id]) && x[id] > 0).to.eql(true);",
+                  "      pm.expect(x[label]).to.be.a('string').and.not.empty;",
+                  "    });",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Daftar makanan dan metadata sumber",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/foods",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "function periksa(x) {",
+                  "  pm.expect(Number.isInteger(x.id_makanan) && x.id_makanan > 0).to.eql(true);",
+                  "  ['nama_makanan', 'deskripsi_porsi', 'sumber_data', 'versi_dataset'].forEach(k => pm.expect(x[k]).to.be.a('string').and.not.empty);",
+                  "  ['berat_porsi_gram', 'kelompok_kalori', 'label_prioritas'].forEach(k => {",
+                  "    if (x[k] !== null) pm.expect(x[k]).to.be.a('string');",
+                  "  });",
+                  "  const g = x.informasi_gizi;",
+                  "  if (g !== null) ['kalori', 'protein', 'lemak', 'karbohidrat'].forEach(k => {",
+                  "    pm.expect(g[k]).to.be.a('string').and.not.empty;",
+                  "    pm.expect(Number.isFinite(Number(g[k])) && Number(g[k]) >= 0).to.eql(true);",
+                  "  });",
+                  "  pm.expect(x.alergen).to.be.an('array');",
+                  "  x.alergen.forEach(a => {",
+                  "    pm.expect(Number.isInteger(a.id_alergen) && a.id_alergen > 0).to.eql(true);",
+                  "    ['nama_alergen', 'status_verifikasi'].forEach(k => pm.expect(a[k]).to.be.a('string').and.not.empty);",
+                  "    ['bahan_penyebab', 'status_sumber', 'sumber_katalog', 'url_sumber_katalog', 'tanggal_telaah_sumber', 'catatan_sumber'].forEach(k => {",
+                  "      if (a[k] !== null) pm.expect(a[k]).to.be.a('string');",
+                  "    });",
+                  "    if (a.status_sumber !== null) pm.expect(['Tag eksplisit', 'Nama atau uraian', 'Belum pasti']).to.include(a.status_sumber);",
+                  "    if (a.tanggal_telaah_sumber !== null) pm.expect(a.tanggal_telaah_sumber).to.match(/^\\d{4}-\\d{2}-\\d{2}$/);",
+                  "  });",
+                  "}",
+                  "pm.test('Total sesuai daftar dan ID unik', () => {",
+                  "  pm.expect(d.items).to.be.an('array').and.not.empty;",
+                  "  pm.expect(d.total).to.eql(d.items.length);",
+                  "  pm.expect(new Set(d.items.map(x => x.id_makanan)).size).to.eql(d.total);",
+                  "  d.items.forEach(periksa);",
+                  "  pm.variables.set('id_makanan', d.items[0].id_makanan);",
+                  "  pm.variables.set('total_makanan', d.total);",
+                  "  pm.variables.set('total_relasi', d.items.reduce((n, x) => n + x.alergen.length, 0));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detail makanan dari daftar",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/foods/{{id_makanan}}",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "function periksa(x) {",
+                  "  pm.expect(Number.isInteger(x.id_makanan) && x.id_makanan > 0).to.eql(true);",
+                  "  ['nama_makanan', 'deskripsi_porsi', 'sumber_data', 'versi_dataset'].forEach(k => pm.expect(x[k]).to.be.a('string').and.not.empty);",
+                  "  ['berat_porsi_gram', 'kelompok_kalori', 'label_prioritas'].forEach(k => {",
+                  "    if (x[k] !== null) pm.expect(x[k]).to.be.a('string');",
+                  "  });",
+                  "  const g = x.informasi_gizi;",
+                  "  if (g !== null) ['kalori', 'protein', 'lemak', 'karbohidrat'].forEach(k => {",
+                  "    pm.expect(g[k]).to.be.a('string').and.not.empty;",
+                  "    pm.expect(Number.isFinite(Number(g[k])) && Number(g[k]) >= 0).to.eql(true);",
+                  "  });",
+                  "  pm.expect(x.alergen).to.be.an('array');",
+                  "  x.alergen.forEach(a => {",
+                  "    pm.expect(Number.isInteger(a.id_alergen) && a.id_alergen > 0).to.eql(true);",
+                  "    ['nama_alergen', 'status_verifikasi'].forEach(k => pm.expect(a[k]).to.be.a('string').and.not.empty);",
+                  "    ['bahan_penyebab', 'status_sumber', 'sumber_katalog', 'url_sumber_katalog', 'tanggal_telaah_sumber', 'catatan_sumber'].forEach(k => {",
+                  "      if (a[k] !== null) pm.expect(a[k]).to.be.a('string');",
+                  "    });",
+                  "    if (a.status_sumber !== null) pm.expect(['Tag eksplisit', 'Nama atau uraian', 'Belum pasti']).to.include(a.status_sumber);",
+                  "    if (a.tanggal_telaah_sumber !== null) pm.expect(a.tanggal_telaah_sumber).to.match(/^\\d{4}-\\d{2}-\\d{2}$/);",
+                  "  });",
+                  "}",
+                  "pm.test('Detail sesuai ID pilihan', () => {",
+                  "  pm.expect(d.id_makanan).to.eql(Number(pm.variables.get('id_makanan')));",
+                  "  periksa(d);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Statistik katalog",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/foods/statistics",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test('Agregat sesuai daftar, gizi, kelompok dan status', () => {",
+                  "  function jumlah(obj) {",
+                  "    pm.expect(obj).to.be.an('object');",
+                  "    return Object.values(obj).reduce((s, n) => {",
+                  "      pm.expect(Number.isInteger(n) && n >= 0).to.eql(true);",
+                  "      return s + n;",
+                  "    }, 0);",
+                  "  }",
+                  "  pm.expect(d.total_makanan).to.eql(Number(pm.variables.get('total_makanan')));",
+                  "  pm.expect(jumlah({ada:d.makanan_dengan_informasi_gizi, tanpa:d.makanan_tanpa_informasi_gizi})).to.eql(d.total_makanan);",
+                  "  pm.expect(jumlah(d.kelompok_kalori)).to.eql(d.total_makanan);",
+                  "  pm.expect(d.data_alergen.total_relasi).to.eql(Number(pm.variables.get('total_relasi')));",
+                  "  pm.expect(jumlah(d.data_alergen.status_verifikasi)).to.eql(d.data_alergen.total_relasi);",
+                  "  pm.expect(d.data_alergen.catatan).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo tanpa alergi",
+      "item": [
+        {
+          "name": "CBF positif",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/content-based",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": false,\n  \"alergen_ids\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test('Kontrak CBF dan jumlah kandidat', () => {",
+                  "  pm.expect(d.mode).to.eql('prototipe');",
+                  "  pm.expect(d.versi_aturan).to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.peringatan).to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.kandidat).to.be.an('array');",
+                  "  pm.expect(d.jumlah_kandidat).to.eql(d.kandidat.length);",
+                  "  pm.expect(d.jumlah_kandidat).to.be.within(1, 3);",
+                  "  pm.expect(d.pesan_kosong).to.eql(null);",
+                  "});",
+                  "pm.test('Gizi, skor, ID unik dan urutan menurun', () => {",
+                  "  pm.expect(new Set(d.kandidat.map(x => x.id_makanan)).size).to.eql(d.kandidat.length);",
+                  "  d.kandidat.forEach((g, i) => {",
+                  "    pm.expect(Number.isInteger(g.id_makanan) && g.id_makanan > 0).to.eql(true);",
+                  "    ['nama_makanan', 'deskripsi_porsi'].forEach(k => pm.expect(g[k]).to.be.a('string').and.not.empty);",
+                  "    if (g.berat_porsi_gram !== null) pm.expect(g.berat_porsi_gram).to.be.a('string');",
+                  "    ['kalori', 'protein', 'lemak', 'karbohidrat'].forEach(k => {",
+                  "      pm.expect(g[k]).to.be.a('string').and.not.empty;",
+                  "      pm.expect(Number.isFinite(Number(g[k])) && Number(g[k]) >= 0).to.eql(true);",
+                  "    });",
+                  "    pm.expect(g.skor_content_based).to.be.a('number').within(0, 100);",
+                  "    ['skor_kalori', 'skor_prioritas'].forEach(k => pm.expect(g[k]).to.be.a('number').within(0, 1));",
+                  "    if (i) {",
+                  "      const prev = d.kandidat[i - 1];",
+                  "      pm.expect(prev.skor_content_based).to.be.at.least(g.skor_content_based);",
+                  "      if (prev.skor_content_based === g.skor_content_based) pm.expect(prev.id_makanan).to.be.below(g.id_makanan);",
+                  "    }",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hybrid penuh run 002 positif",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/hybrid",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": false,\n  \"alergen_ids\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test('Kontrak Hybrid run 002 dan jumlah kandidat', () => {",
+                  "  pm.expect(d.mode).to.eql('hybrid_eksploratif');",
+                  "  pm.expect(d.versi_model).to.eql('Random Forest:pd11-phase5-rf-exploratory-002');",
+                  "  pm.expect(d.versi_dataset).to.eql('food-v2-demo-PD11-R2');",
+                  "  pm.expect(d.metode_digunakan).to.eql('hybrid');",
+                  "  pm.expect(d.fallback_digunakan).to.eql(false);",
+                  "  pm.expect(d.alpha).to.eql(0.5);",
+                  "  pm.expect(d.peringatan).to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.kandidat).to.be.an('array');",
+                  "  pm.expect(d.jumlah_kandidat).to.eql(d.kandidat.length);",
+                  "  pm.expect(d.jumlah_kandidat).to.be.within(1, 3);",
+                  "  pm.expect(d.pesan_kosong).to.eql(null);",
+                  "});",
+                  "pm.test('Gizi, skor, ID unik dan urutan menurun', () => {",
+                  "  pm.expect(new Set(d.kandidat.map(x => x.id_makanan)).size).to.eql(d.kandidat.length);",
+                  "  d.kandidat.forEach((g, i) => {",
+                  "    pm.expect(Number.isInteger(g.id_makanan) && g.id_makanan > 0).to.eql(true);",
+                  "    ['nama_makanan', 'deskripsi_porsi'].forEach(k => pm.expect(g[k]).to.be.a('string').and.not.empty);",
+                  "    if (g.berat_porsi_gram !== null) pm.expect(g.berat_porsi_gram).to.be.a('string');",
+                  "    ['kalori', 'protein', 'lemak', 'karbohidrat'].forEach(k => {",
+                  "      pm.expect(g[k]).to.be.a('string').and.not.empty;",
+                  "      pm.expect(Number.isFinite(Number(g[k])) && Number(g[k]) >= 0).to.eql(true);",
+                  "    });",
+                  "    pm.expect(g.skor_content_based).to.be.a('number').within(0, 100);",
+                  "    ['skor_ml', 'skor_hybrid'].forEach(k => pm.expect(g[k]).to.be.a('number').within(0, 100));",
+                  "    pm.expect(g.skor_hybrid).to.be.closeTo(d.alpha * g.skor_content_based + (1 - d.alpha) * g.skor_ml, 1e-6);",
+                  "    if (i) {",
+                  "      const prev = d.kandidat[i - 1];",
+                  "      pm.expect(prev.skor_hybrid).to.be.at.least(g.skor_hybrid);",
+                  "      if (prev.skor_hybrid === g.skor_hybrid) pm.expect(prev.id_makanan).to.be.below(g.id_makanan);",
+                  "    }",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Alergi — hasil kosong pada data uji",
+      "item": [
+        {
+          "name": "CBF — alergen 1",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/content-based",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": true,\n  \"alergen_ids\": [\n    1\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test('Kontrak CBF dan jumlah kandidat', () => {",
+                  "  pm.expect(d.mode).to.eql('prototipe');",
+                  "  pm.expect(d.versi_aturan).to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.peringatan).to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.kandidat).to.be.an('array');",
+                  "  pm.expect(d.jumlah_kandidat).to.eql(d.kandidat.length);",
+                  "  pm.expect(d.kandidat).to.eql([]);",
+                  "  pm.expect(d.pesan_kosong).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CBF — alergen 1, 2",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/content-based",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": true,\n  \"alergen_ids\": [\n    1,\n    2\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test('Kontrak CBF dan jumlah kandidat', () => {",
+                  "  pm.expect(d.mode).to.eql('prototipe');",
+                  "  pm.expect(d.versi_aturan).to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.peringatan).to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.kandidat).to.be.an('array');",
+                  "  pm.expect(d.jumlah_kandidat).to.eql(d.kandidat.length);",
+                  "  pm.expect(d.kandidat).to.eql([]);",
+                  "  pm.expect(d.pesan_kosong).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hybrid — alergen 1",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/hybrid",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": true,\n  \"alergen_ids\": [\n    1\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test('Kontrak Hybrid run 002 dan jumlah kandidat', () => {",
+                  "  pm.expect(d.mode).to.eql('hybrid_eksploratif');",
+                  "  pm.expect(d.versi_model).to.eql('Random Forest:pd11-phase5-rf-exploratory-002');",
+                  "  pm.expect(d.versi_dataset).to.eql('food-v2-demo-PD11-R2');",
+                  "  pm.expect(d.metode_digunakan).to.eql('hybrid');",
+                  "  pm.expect(d.fallback_digunakan).to.eql(false);",
+                  "  pm.expect(d.alpha).to.eql(0.5);",
+                  "  pm.expect(d.peringatan).to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.kandidat).to.be.an('array');",
+                  "  pm.expect(d.jumlah_kandidat).to.eql(d.kandidat.length);",
+                  "  pm.expect(d.kandidat).to.eql([]);",
+                  "  pm.expect(d.pesan_kosong).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hybrid — alergen 1, 2",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/hybrid",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": true,\n  \"alergen_ids\": [\n    1,\n    2\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test('Kontrak Hybrid run 002 dan jumlah kandidat', () => {",
+                  "  pm.expect(d.mode).to.eql('hybrid_eksploratif');",
+                  "  pm.expect(d.versi_model).to.eql('Random Forest:pd11-phase5-rf-exploratory-002');",
+                  "  pm.expect(d.versi_dataset).to.eql('food-v2-demo-PD11-R2');",
+                  "  pm.expect(d.metode_digunakan).to.eql('hybrid');",
+                  "  pm.expect(d.fallback_digunakan).to.eql(false);",
+                  "  pm.expect(d.alpha).to.eql(0.5);",
+                  "  pm.expect(d.peringatan).to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.kandidat).to.be.an('array');",
+                  "  pm.expect(d.jumlah_kandidat).to.eql(d.kandidat.length);",
+                  "  pm.expect(d.kandidat).to.eql([]);",
+                  "  pm.expect(d.pesan_kosong).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Autentikasi dan validasi negatif",
+      "item": [
+        {
+          "name": "Tanpa kunci — jangan jalankan pada production",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/foods",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const d = pm.response.json();",
+                  "pm.test('Detail kesalahan', () => pm.expect(d).to.have.property('detail'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Kunci tidak valid — jangan jalankan pada production",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/foods",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "invalid",
+                "type": "text"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const d = pm.response.json();",
+                  "pm.test('Detail kesalahan', () => pm.expect(d).to.have.property('detail'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ID alergen duplikat",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/hybrid",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": true,\n  \"alergen_ids\": [\n    1,\n    1\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "const d = pm.response.json();",
+                  "pm.test('Detail kesalahan', () => pm.expect(d).to.have.property('detail'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Alergi tanpa pilihan",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/hybrid",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": true,\n  \"alergen_ids\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "const d = pm.response.json();",
+                  "pm.test('Detail kesalahan', () => pm.expect(d).to.have.property('detail'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tanpa alergi tetapi ada pilihan",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/hybrid",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": false,\n  \"alergen_ids\": [\n    1\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "const d = pm.response.json();",
+                  "pm.test('Detail kesalahan', () => pm.expect(d).to.have.property('detail'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ID target tidak positif",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/hybrid",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 0,\n  \"prioritas_id\": 1,\n  \"status_alergi\": false,\n  \"alergen_ids\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "const d = pm.response.json();",
+                  "pm.test('Detail kesalahan', () => pm.expect(d).to.have.property('detail'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Target tidak dikenal",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/hybrid",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 999999,\n  \"prioritas_id\": 1,\n  \"status_alergi\": false,\n  \"alergen_ids\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const d = pm.response.json();",
+                  "pm.test('Detail kesalahan', () => pm.expect(d).to.have.property('detail'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prioritas tidak dikenal",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/hybrid",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 999999,\n  \"status_alergi\": false,\n  \"alergen_ids\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const d = pm.response.json();",
+                  "pm.test('Detail kesalahan', () => pm.expect(d).to.have.property('detail'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Alergen tidak dikenal",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/recommendations/hybrid",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_kalori_id\": 2,\n  \"prioritas_id\": 1,\n  \"status_alergi\": true,\n  \"alergen_ids\": [\n    999999\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const d = pm.response.json();",
+                  "pm.test('Detail kesalahan', () => pm.expect(d).to.have.property('detail'));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Negative authentication requests in this group are QA-only; do not run them on production. Positive protected requests also need a private key; functional production auth was not tested during documentation preparation."
+    }
+  ]
+}

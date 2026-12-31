@@ -14,7 +14,7 @@ if str(BACKEND_DIR) not in sys.path:
 from scripts.demo_content_based import ALERGEN_IDS, run as run_content_based  # noqa: E402
 from scripts.demo_ml_exploratory import infer as infer_ml, infer_hybrid  # noqa: E402
 
-DATASET = REPO_DIR / "data" / "Dataset_makanan_fix.xlsx"
+DATASET = REPO_DIR / "data" / "Dataset_makanan.xlsx"
 MODEL_DIR = REPO_DIR / "data" / "experiments" / "survey-v001" / "ml-eval-exploratory-001"
 MODEL_NAME = "Random Forest"
 ALPHA = 0.5
@@ -60,6 +60,8 @@ def _choose_allergens() -> list[int]:
 
 def _show_result(result: dict, mode: str) -> None:
     print(f"\nMode: {result.get('mode', mode)} | Status: {result.get('status')}")
+    if result.get("peringatan"):
+        print(result["peringatan"])
     if result.get("catatan_cb"):
         print(f"Catatan: {result['catatan_cb']}")
     recommendations = result.get("rekomendasi", result.get("rekomendasi_demo", []))
