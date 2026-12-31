@@ -3231,14 +3231,15 @@ button:disabled,
    ALERGI QUESTION - BUTTON ANIMATION
 ===================================== */
 
+/* Keep the reveal offset independent of hover and press transforms. */
 @keyframes allergyButtonReveal {
     from {
         opacity: 0;
-        transform: translateY(25px);
+        translate: 0 25px;
     }
     to {
         opacity: 1;
-        transform: translateY(0);
+        translate: 0 0;
     }
 }
 

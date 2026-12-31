@@ -4,11 +4,47 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import subprocess
 import time
 from contextlib import ExitStack
+from tempfile import TemporaryDirectory
 
-ROOT = Path(__file__).resolve().parents[3] / 'NutriRec-AI-Railway-Hybrid'
+PROJECT = Path(__file__).resolve().parents[2]
+ROOT = PROJECT.parent / 'NutriRec-AI-Railway-Hybrid'
+
+
+def prepare_context(destination):
+    """Stage checkout code with only the private runtime inputs from the deployment bundle."""
+    backend = Path('nutrirec-ai-backend')
+    dockerfile = backend / 'Dockerfile.hybrid'
+    files = [dockerfile]
+    for line in (PROJECT / dockerfile).read_text().splitlines():
+        if not line.startswith('COPY '):
+            continue
+        source = Path(line.split()[1])
+        if source in (backend / 'app', backend / 'alembic'):
+            files.extend(p.relative_to(PROJECT) for p in (PROJECT / source).rglob('*')
+                         if p.suffix in {'.py', '.mako'} and 'backup' not in p.name and p.is_file())
+        elif source == Path('deployment/hybrid/model_bundle'):
+            config = json.loads((PROJECT / backend / 'config/phase7/model_integration.json').read_text())
+            files.append(source / 'model_manifest.json')
+            files.extend(source / name for name in config['candidate']['runtime_artifact_sha256'])
+        else:
+            files.append(source)
+    for path in files:
+        private = path.parts[0] == 'deployment' or path == backend / 'docs/NutriRec_Audit_52.csv'
+        base = ROOT if private else PROJECT
+        if path.is_absolute() or '..' in path.parts or (base / path).resolve() != base / path:
+            raise ValueError(f'Unsafe build input: {path}')
+        target = destination / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(base / path, target)
+        # Docker preserves modes. UID 10001 must read inputs even under umask 077.
+        target.chmod(0o644)
+    for directory in destination.rglob('*'):
+        if directory.is_dir():
+            directory.chmod(0o755)
 
 
 def docker(*args, env=None):
@@ -31,6 +67,8 @@ def wait_for(container, *command):
         if subprocess.run(['docker', 'exec', container, *command], stdout=subprocess.DEVNULL,
                           stderr=subprocess.DEVNULL, timeout=10).returncode == 0:
             return
+        if docker('inspect', '--format', '{{.State.Running}}', container) != 'true':
+            raise RuntimeError('Container berhenti sebelum siap: ' + container)
         time.sleep(1)
     raise RuntimeError('Timeout: ' + container)
 
@@ -124,8 +162,10 @@ def main():
                    DATASET_VERSION='food-v2-demo-PD11-R2',
                    DATABASE_URL=f'mysql://{name}:{password}@{db}:3306/{schema}')
     with ExitStack() as resources:
-        subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', 'nutrirec-ai-backend/Dockerfile.hybrid', '-t', tag, '.'],
-                       cwd=ROOT, check=True)
+        with TemporaryDirectory(prefix='nutrirec-hybrid-') as context:
+            prepare_context(Path(context))
+            subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', 'nutrirec-ai-backend/Dockerfile.hybrid', '-t', tag, '.'],
+                           cwd=context, check=True)
         resources.callback(cleanup, 'image', 'rm', tag)
         interactive = os.getenv('QA_INTERACTIVE') == '1'
         network = docker('network', 'create', *([] if interactive else ['--internal']), name)

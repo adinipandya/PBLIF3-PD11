@@ -1,6 +1,7 @@
 # Build context: repository root, or the approved clean hybrid runtime root.
 # The deployment allowlist must provide deployment/hybrid/model_bundle and
-# deployment/catalog/Dataset_makanan.xlsx. Missing/invalid files fail startup.
+# both deployment/catalog files and docs/NutriRec_Audit_52.csv. Use a clean
+# private context; never upload the research checkout.
 FROM python:3.11-slim
 
 # Apply available Debian security updates
@@ -32,6 +33,8 @@ COPY nutrirec-ai-backend/app/ ./app/
 COPY nutrirec-ai-backend/config/phase7/model_integration.json ./config/phase7/model_integration.json
 COPY nutrirec-ai-backend/scripts/deploy_entrypoint.py ./scripts/deploy_entrypoint.py
 COPY nutrirec-ai-backend/scripts/import_dataset.py ./scripts/import_dataset.py
+COPY nutrirec-ai-backend/scripts/import_source_audit.py ./scripts/import_source_audit.py
+COPY nutrirec-ai-backend/docs/NutriRec_Audit_52.csv ./docs/NutriRec_Audit_52.csv
 COPY nutrirec-ai-backend/scripts/prepare_survey.py ./scripts/prepare_survey.py
 COPY nutrirec-ai-backend/scripts/build_survey_candidate.py ./scripts/build_survey_candidate.py
 COPY nutrirec-ai-backend/scripts/prepare_ml_features.py ./scripts/prepare_ml_features.py

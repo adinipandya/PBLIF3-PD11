@@ -2,7 +2,9 @@
 
 Phase 21: dokumentasi khusus UI, proxy Laravel aktual, kontrak OpenAPI production, koleksi/environment Postman dan contoh integrasi tersedia di [paket handover](docs/api-handover/UI_TEAM_HANDOFF.md). Browser hanya memiliki proxy Laravel `/ai/reference-data` dan `/ai/recommendations/hybrid`; API key tetap server-side. Protected production requests sengaja tidak diuji saat penyusunan dokumen.
 
-Phase 19: dari direktori backend jalankan `.venv/bin/python scripts/qa_hybrid_docker.py` setelah Docker aktif. Skrip membangun dari folder saudara `NutriRec-AI-Railway-Hybrid`, bukan root penelitian. [Panduan rilis, pemulihan dan Git](docs/DEPLOYMENT_READINESS_REPORT.md).
+QA Hybrid: dari direktori backend jalankan `python3 scripts/qa_hybrid_docker.py` dengan Docker lokal aktif. Skrip membangun konteks sementara dari Dockerfile, kode, konfigurasi dan migration checkout ini. Folder saudara `NutriRec-AI-Railway-Hybrid` hanya memasok `deployment/catalog/{DatasetMakanan.csv,Dataset_makanan.xlsx}`, `deployment/hybrid/model_bundle/` dan `nutrirec-ai-backend/docs/NutriRec_Audit_52.csv`. Gunakan hanya bundle tepercaya. Jangan unggah checkout penelitian: aturan ignore root sengaja memblokir artefak privat. Untuk Railway gunakan konteks runtime privat yang sudah disetujui dan cocokkan isinya dengan checkout yang diuji.
+
+QA membuat MySQL terpisah, menguji migrasi, audit sumber, autentikasi, inferensi, restart dan idempotensi, lalu membersihkan resource sementara. `QA_INTERACTIVE=1` membuka API di loopback sampai Enter ditekan. [Panduan rilis, pemulihan dan Git](docs/DEPLOYMENT_READINESS_REPORT.md).
 
 [Validasi sistem lokal](docs/FINAL_SYSTEM_VALIDATION_REPORT.md) · [Katalog 42/52](docs/DATASET_RECONCILIATION_REPORT.md) · [Panduan rilis](docs/DEPLOYMENT_READINESS_REPORT.md)
 
