@@ -11,7 +11,7 @@ from app.services.makanan_service import filter_dan_rekomendasikan, urutkan_kata
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENT = ROOT / "data/experiments/survey-v001/ml-eval-exploratory-001"
 SPLIT = ROOT / "data/experiments/survey-v001/features-exploratory-split-002"
-FOODS = ROOT / "data/Dataset_makanan_fix.xlsx"
+FOODS = ROOT / "data/Dataset_makanan.xlsx"
 
 
 @pytest.mark.skipif(
@@ -42,8 +42,10 @@ def test_stored_predictions_and_read_only_demo(monkeypatch):
     monkeypatch.setattr(Pipeline, "fit", lambda *a, **k: pytest.fail("inference must not fit"))
     result = demo.infer(EXPERIMENT, FOODS, "Random Forest", "Sedang", "Protein", "tidak", [])
     assert result["mode"] == "demo_model_eksploratif"
-    assert result["status"] == "ok"
-    assert 0 < len(result["rekomendasi_demo_model"]) <= 3
+    # Katalog tanpa bukti tetap ditolak di luar mode demo.
+    assert result["status"] == "kosong"
+    assert result["rekomendasi_demo_model"] == []
+    assert "kontaminasi silang" in result["peringatan"]
 
 
 def test_cb_public_contract_remains_top3_and_all_candidate_helper_returns_full_ranking(db_session, seed_referensi):
@@ -59,6 +61,9 @@ def test_cb_public_contract_remains_top3_and_all_candidate_helper_returns_full_r
     assert [r["makanan"].id_makanan for r in top3] == [r["makanan"].id_makanan for r in all_rows[:3]]
 
 def test_hybrid_alpha_extremes_filter_same_pool_and_support_seimbang(monkeypatch):
+    from types import SimpleNamespace
+    from app.services import makanan_service
+    monkeypatch.setattr(makanan_service, "get_settings", lambda: SimpleNamespace(APP_ENV="demo", DEMO_MODE=True))
     verified_records = [
         {
             "id": index,

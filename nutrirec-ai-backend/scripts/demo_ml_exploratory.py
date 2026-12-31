@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts.prepare_ml_features import FEATURES
 from scripts.prepare_ml_exploratory_split import ALLERGENS, TEST_FRACTION, VERSION as SPLIT_VERSION
 from scripts.train_ml_exploratory import LABELS, class_probabilities, read_csv, sha
+from app.core.allergen_review import PERINGATAN_DEMO as PERINGATAN, PESAN_KOSONG
 from app.core.recommendation_rules import NUTRIENT_PRIORITIES
 from app.services.makanan_service import (
     _lolos_alergi,
@@ -56,6 +57,12 @@ def load_catalog(path):
     elif p.suffix.lower() == ".csv":
         with p.open(encoding="utf-8-sig", newline="") as f:
             records = list(csv.DictReader(f))
+        if records and "ALERGEN TERCATAT" in records[0]:
+            from scripts.import_dataset import baca_dataset_csv
+            rows = baca_dataset_csv(str(p))
+            return [{"id": r["A"], "name": r["B"], "calories": r["C"], "carbs": r["D"],
+                     "fat": r["E"], "protein": r["F"], "portion": r["G"], "allergens": r["M"],
+                     "allergen_status": r["O"]} for r in rows], hashlib.sha256(p.read_bytes()).hexdigest()
         required = {"NO", "NAMA", "KALORI", "KARBO", "LEMAK", "PROTEIN", "PORSI"}
         if not records or not required.issubset(records[0]):
             raise ValueError("CSV perlu header NO,NAMA,KALORI,KARBO,LEMAK,PROTEIN,PORSI")
@@ -162,10 +169,8 @@ def _infer_hybrid(model_dir, dataset, model_name, target, priority, allergy_stat
         raise ValueError("Prioritas tidak dikenal")
     if not isinstance(alpha, (int, float)) or not math.isfinite(alpha) or not 0 <= alpha <= 1:
         raise ValueError("Alpha harus angka finite pada rentang 0 sampai 1")
-    manifest, model_path, config, model = _load_model_context(model_dir, model_name)
     records, catalog_hash = load_catalog(dataset)
     from scripts.import_dataset import parse_alergen_tercatat
-
     target_ids = {"Rendah": 1, "Sedang": 2, "Tinggi": 3}
     priority_ids = {"Protein": 1, "Karbohidrat": 2, "Lemak": 3, "Seimbang": 4}
     targets = {1: "Rendah", 2: "Sedang", 3: "Tinggi"}
@@ -196,8 +201,8 @@ def _infer_hybrid(model_dir, dataset, model_name, target, priority, allergy_stat
             protein=protein, karbohidrat=carbs, lemak=fat)
         food.kandungan_alergen = [KandunganAlergen(
             id_makanan=food_id, id_alergen=ALLERGEN_IDS[token],
-            status_verifikasi=item.get("allergen_status") or "Belum diverifikasi",
-            bahan_penyebab=token) for token in tokens]
+            status_verifikasi="Belum diverifikasi", bahan_penyebab=token
+        ) for token in tokens]
         if _baca_nutrisi(food) is None:
             invalid.append({"id": food_id, "name": name, "reason": "Gizi invalid menurut layanan CB"})
             continue
@@ -221,7 +226,6 @@ def _infer_hybrid(model_dir, dataset, model_name, target, priority, allergy_stat
     original_get = shared_service.get_semua_makanan
     shared_service.get_semua_makanan = lambda _db: foods
     try:
-        # This common service helper applies mandatory allergy validation/filtering and returns all eligible candidates.
         eligible = urutkan_katalog_kandidat(LocalCatalog(), Request())
     finally:
         shared_service.get_semua_makanan = original_get
@@ -245,10 +249,12 @@ def _infer_hybrid(model_dir, dataset, model_name, target, priority, allergy_stat
     if not eligible:
         return {"mode": "hybrid_eksploratif", "status": "kosong", "model": model_name,
                 "jumlah_kandidat_setelah_filter_alergi": 0, "jumlah_hasil_top3": 0,
-                "rekomendasi_demo": [], "alasan_kosong": "Tidak ada kandidat setelah filter alergi wajib.",
+                "top3_cb": [], "top3_ml": [], "top3_hybrid_all": [], "rekomendasi_demo": [],
+                "alasan_kosong": PESAN_KOSONG,
                 "makanan_dikeluarkan_input_invalid": invalid, "makanan_dikeluarkan_alergi": allergy_excluded,
-                "peringatan": "Tidak ada makanan yang dimasukkan kembali setelah filter alergi."}
+                "peringatan": PERINGATAN}
 
+    manifest, model_path, config, model = _load_model_context(model_dir, model_name)
     # Preserve all candidates after the shared mandatory allergy filter. In hybrid,
     # legacy survey Seimbang means no macro priority, so its CB component is calorie fit only.
     cb_ranked_full = eligible
@@ -310,7 +316,7 @@ def _infer_hybrid(model_dir, dataset, model_name, target, priority, allergy_stat
                                "alergen_ids": allergen_ids, "alpha": alpha},
             "jumlah_kandidat_setelah_filter_alergi": candidate_count, "jumlah_kandidat_sama_untuk_semua_ranking": candidate_count,
             "jumlah_hasil_top3": min(3, len(hybrid_ranked)), "dukungan_cb_seimbang": True,
-            "peringatan": "Hybrid/ML eksploratif; S_ML adalah nilai harapan rating tertransformasi, bukan akurasi/keamanan. Filter alergi wajib tetap berlaku. Belum model produksi atau klaim peningkatan.",
+            "peringatan": PERINGATAN + " Hybrid/ML eksploratif; S_ML adalah nilai harapan rating tertransformasi, bukan akurasi/keamanan. Filter alergi wajib tetap berlaku. Belum model produksi atau klaim peningkatan.",
             "catatan_cb": "Seimbang survei legacy = tanpa prioritas khusus; skor CB hybrid hanya memakai kecocokan kalori." if priority == "Seimbang" else "S_CB dihitung oleh helper layanan CB bersama.",
             "top3_cb": [present(row) for row in cb_ranked[:3]], "top3_ml": [present(row) for row in ml_ranked[:3]],
             "top3_hybrid_all": [present(row) for row in hybrid_ranked], "rekomendasi_demo": [present(row) for row in hybrid_ranked[:3]],
@@ -318,7 +324,6 @@ def _infer_hybrid(model_dir, dataset, model_name, target, priority, allergy_stat
 
 def _infer_ml_only(model_dir, dataset, model_name, target, priority, allergy_status, allergen_ids):
     """Standalone exploratory rating inference, retaining the previous infer() contract."""
-    manifest, model_path, config, model = _load_model_context(model_dir, model_name)
     records, catalog_hash = load_catalog(dataset)
     from scripts.import_dataset import parse_alergen_tercatat
     foods, features_by_id, excluded = [], {}, []
@@ -334,7 +339,10 @@ def _infer_ml_only(model_dir, dataset, model_name, target, priority, allergy_sta
             continue
         food = Makanan(id_makanan=food_id, nama_makanan=str(item["name"]), deskripsi_porsi=item.get("portion") or "Tidak tersedia", sumber_data="local catalog")
         food.informasi_gizi = InformasiGizi(id_makanan=food_id, kalori=values["calories"], protein=values["protein"], karbohidrat=values["carbs"], lemak=values["fat"])
-        food.kandungan_alergen = [KandunganAlergen(id_makanan=food_id, id_alergen=ALLERGEN_IDS[token], status_verifikasi=item.get("allergen_status") or "Belum diverifikasi", bahan_penyebab=token) for token in tokens]
+        food.kandungan_alergen = [KandunganAlergen(
+            id_makanan=food_id, id_alergen=ALLERGEN_IDS[token],
+            status_verifikasi="Belum diverifikasi", bahan_penyebab=token
+        ) for token in tokens]
         foods.append(food); features_by_id[food_id] = (item, feature)
     class LocalCatalog:
         def get(self, model_class, key):
@@ -350,14 +358,24 @@ def _infer_ml_only(model_dir, dataset, model_name, target, priority, allergy_sta
         status_alergi = allergy_status == "memiliki"
         alergen_ids = allergen_ids
     import app.services.makanan_service as shared_service
+    original_settings = shared_service.get_settings
     original = shared_service.get_semua_makanan
     shared_service.get_semua_makanan = lambda _db: foods
+    from types import SimpleNamespace
+    original_settings = shared_service.get_settings
+    shared_service.get_settings = lambda: SimpleNamespace(APP_ENV="production", DEMO_MODE=False)
     try:
         eligible = urutkan_katalog_kandidat(LocalCatalog(), Request())
     finally:
         shared_service.get_semua_makanan = original
+        shared_service.get_settings = original_settings
+    if not eligible:
+        return {"mode": "demo_model_eksploratif", "status": "kosong", "model": model_name,
+                "hash_katalog": catalog_hash, "peringatan": PERINGATAN,
+                "rekomendasi_demo_model": [], "makanan_dikeluarkan": excluded}
+    manifest, model_path, config, model = _load_model_context(model_dir, model_name)
     features = np.asarray([[features_by_id[item["makanan"].id_makanan][1][name] for name in FEATURES] for item in eligible], dtype=object)
-    predictions = model.predict(features).astype(int) if eligible else np.asarray([], dtype=int)
+    predictions = model.predict(features).astype(int)
     probabilities = class_probabilities(model, features) if eligible else np.empty((0, 4))
     results = []
     for candidate, pred, probs in zip(eligible, predictions, probabilities):
@@ -365,7 +383,7 @@ def _infer_ml_only(model_dir, dataset, model_name, target, priority, allergy_sta
         results.append({"id_makanan": food.id_makanan, "nama_makanan": food.nama_makanan, "porsi": food.deskripsi_porsi, "fitur_input": feature,
                         "prediksi_rating": int(pred), "probabilitas_kelas": {str(label): float(probs[label-1]) for label in LABELS}})
     return {"mode": "demo_model_eksploratif", "status": "ok" if results else "kosong", "model": model_name, "hash_katalog": catalog_hash,
-            "peringatan": "Prediksi rating eksploratif bukan keputusan keamanan alergi dan tidak menggantikan filter alergi.", "rekomendasi_demo_model": results[:3], "makanan_dikeluarkan": excluded}
+            "peringatan": PERINGATAN + " Prediksi rating eksploratif bukan keputusan keamanan alergi dan tidak menggantikan filter alergi.", "rekomendasi_demo_model": results[:3], "makanan_dikeluarkan": excluded}
 
 
 def infer(model_dir, dataset, model_name, target, priority, allergy_status, allergen_ids):

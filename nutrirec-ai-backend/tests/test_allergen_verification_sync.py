@@ -1,3 +1,5 @@
+import pytest
+from tests.test_recommendations import _bukti_uji
 from openpyxl import Workbook
 from sqlalchemy import create_engine, text
 
@@ -35,6 +37,8 @@ EVIDENCE_HEADERS = [
     "STATUS VERIFIKASI",
     "SUMBER REFERENSI",
     "CATATAN VERIFIKASI",
+    "ID PENGELOLA",
+    "WAKTU VERIFIKASI",
 ]
 
 
@@ -123,7 +127,6 @@ def _database(*, legacy_schema=False):
             )
     return engine
 
-
 def _evidence(status="Terverifikasi", id_alergen=1):
     return [
         1,
@@ -133,8 +136,26 @@ def _evidence(status="Terverifikasi", id_alergen=1):
         "telur",
         status,
         "https://evidence.example/resep",
-        "resep ditinjau",
+        _bukti_uji([], "uji")["catatan_verifikasi"],
+        "fixture-only",
+        _bukti_uji([])["waktu_verifikasi"].isoformat(),
     ]
+
+
+@pytest.mark.parametrize("column,value", [(8, None), (8, "Admin"), (9, None), (9, "9999-01-01"),
+                                           (7, "resep ditinjau"), (7, _bukti_uji([1], "uji")["catatan_verifikasi"])])
+def test_invalid_approval_blocks_sync(tmp_path, column, value):
+    evidence = _evidence()
+    evidence[column] = value
+    engine = _database()
+    path = _workbook(tmp_path / "dataset.xlsx", evidence=[evidence])
+    with engine.begin() as conn:
+        plan = build_sync_plan(conn, path)
+        assert plan.errors and not plan.changes
+        with pytest.raises(ValueError, match="validasi"):
+            apply_sync_plan(conn, plan)
+        assert conn.scalar(text("SELECT status_verifikasi FROM kandungan_alergen")) == "Belum diverifikasi"
+    engine.dispose()
 
 
 def test_legacy_status_without_evidence_sheet_is_never_synced(tmp_path):
@@ -183,8 +204,8 @@ def test_dry_run_changes_nothing_and_apply_is_idempotent(tmp_path):
             ).one()
             assert row.status_verifikasi == "Terverifikasi"
             assert row.sumber_bukti == "https://evidence.example/resep"
-            assert row.waktu_verifikasi is None
-            assert row.id_pengelola is None
+            assert row.waktu_verifikasi is not None
+            assert row.id_pengelola == "fixture-only"
             assert conn.execute(
                 text("SELECT kalori FROM informasi_gizi WHERE id_makanan=1")
             ).scalar_one() == 400

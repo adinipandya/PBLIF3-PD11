@@ -14,6 +14,9 @@ from app.core.recommendation_rules import (
     combined_score,
     min_max_scores,
 )
+from app.core.allergen_review import (
+    BELUM, INDIKASI_TAMBAHAN, PERINGATAN, PESAN_KOSONG, RISIKO_TERBUKA, kategori_ditinjau,
+)
 from app.core.config import get_settings
 from app.models.makanan import Makanan
 from app.models.alergen import Alergen
@@ -27,10 +30,7 @@ logger = logging.getLogger(__name__)
 # Pengecualian berbasis ID agar tidak ikut menyaring menu nasi lainnya.
 ID_MENU_TIDAK_DIREKOMENDASIKAN = 14
 
-KONDISI_TIDAK_KOSONG_MSG = (
-    "Belum ada makanan yang lolos penyaringan. "
-    "Periksa pilihan atau status verifikasi data makanan."
-)
+KONDISI_TIDAK_KOSONG_MSG = PESAN_KOSONG
 
 ALASAN_DATA_GIZI_TIDAK_VALID = {
     "kosong": "Data informasi gizi tidak tersedia.",
@@ -125,12 +125,62 @@ def _lolos_alergi(
         logger.info("Makanan %s dikeluarkan: relasi alergen kosong.", makanan.id_makanan)
         return False
 
+    tercatat = {item.id_alergen for item in kandungan}
+    if len(tercatat) != len(kandungan) or tercatat & alergen_pilihan:
+        return False
     for item in kandungan:
-        if item.id_alergen in alergen_pilihan:
+        if item.status_verifikasi not in {
+            BELUM, "Diperiksa pengelola", "Terverifikasi",
+            "Perlu pemeriksaan lanjutan",
+        }:
             return False
+        if allow_unverified_demo and not alergen_pilihan:
+            continue
+        if item.status_verifikasi == "Diperiksa pengelola":
+            try:
+                import json
+                from datetime import date, datetime
+                bukti_pengelola = json.loads(item.catatan_verifikasi or "")
+                reviewed_at = item.waktu_verifikasi
+                if isinstance(reviewed_at, str):
+                    reviewed_at = datetime.fromisoformat(reviewed_at)
+                accessed_at = date.fromisoformat(bukti_pengelola["akses_tanggal"])
+                def kategori(key):
+                    ids = bukti_pengelola[key]
+                    if (not isinstance(ids, list) or len(set(ids)) != len(ids)
+                            or any(type(i) is not int or i not in range(1, 12) for i in ids)):
+                        raise ValueError("Kategori pemeriksaan tidak valid")
+                    return set(ids)
 
-        if item.status_verifikasi != "Terverifikasi" and not allow_unverified_demo:
-            logger.info("Makanan %s dikeluarkan: alergen %s belum diverifikasi.", makanan.id_makanan, item.id_alergen)
+                ditinjau = kategori("bahan_ditinjau")
+                absen = kategori("id_dinyatakan_tidak_ada")
+                risiko = RISIKO_TERBUKA.get(makanan.id_makanan, set()) | INDIKASI_TAMBAHAN.get(makanan.id_makanan, set())
+                if (bukti_pengelola.get("ruang_lingkup") != "pengelola"
+                        or bukti_pengelola.get("keputusan") != "Diperiksa pengelola"
+                        or bukti_pengelola.get("review_scope") != "pengelola"
+                        or bukti_pengelola.get("versi_dataset") != makanan.versi_dataset
+                        or not bukti_pengelola.get("bukti_komposisi")
+                        or not bukti_pengelola.get("sumber_id")
+                        or not bukti_pengelola.get("reviewer_id")
+                        or item.id_alergen not in ditinjau
+                        or reviewed_at is None or reviewed_at.tzinfo or reviewed_at > datetime.now()
+                        or accessed_at > reviewed_at.date()
+                        or not item.id_pengelola or item.id_pengelola != bukti_pengelola['reviewer_id']
+                        or not item.sumber_bukti or not item.bahan_penyebab
+                        or not absen <= ditinjau or absen & (tercatat | risiko)
+                        or not alergen_pilihan <= absen
+                        or (alergen_pilihan and (
+                            bukti_pengelola.get('konflik_selesai') is not True
+                            or bukti_pengelola.get('kontaminasi_silang_ditinjau') is not True
+                            or bukti_pengelola.get('status_kontaminasi') != 'Risiko terkendali'))):
+                    return False
+            except (ValueError, TypeError, KeyError):
+                return False
+            if item.id_alergen in alergen_pilihan:
+                return False
+            continue
+        ditinjau = kategori_ditinjau(item, makanan.versi_dataset)
+        if ditinjau is None or ditinjau & tercatat or not alergen_pilihan <= ditinjau:
             return False
 
     return True
@@ -164,6 +214,14 @@ def hitung_skor_katalog(menu_valid, target_kalori: str, nama_prioritas: str):
             "skor_content_based": combined_score(calorie, priority_score),
         }
     return details, low, high
+
+class KatalogKosong(list):
+    """Bawa alasan penolakan tanpa menyimpan kondisi permintaan pada sesi DB."""
+
+    def __init__(self, pesan: str):
+        super().__init__()
+        self.pesan = pesan
+
 
 def urutkan_katalog_kandidat(db: Session, permintaan) -> list:
     """Return valid catalogue rows with verified allergen data in canonical CB order."""
@@ -208,8 +266,11 @@ def urutkan_katalog_kandidat(db: Session, permintaan) -> list:
     if nama_prioritas not in (*NUTRIENT_PRIORITIES, "Seimbang"):
         raise ValueError("Prioritas nutrisi tidak dikenali.")
 
+    katalog = get_semua_makanan(db)
+    if not katalog:
+        return KatalogKosong('Data katalog makanan belum tersedia.')
     menu_valid = []
-    for makanan in get_semua_makanan(db):
+    for makanan in katalog:
         if makanan.id_makanan == ID_MENU_TIDAK_DIREKOMENDASIKAN:
             continue
         nutrisi = _baca_nutrisi(makanan)
@@ -217,22 +278,22 @@ def urutkan_katalog_kandidat(db: Session, permintaan) -> list:
             kalori, proporsi = nutrisi
             menu_valid.append((makanan, kalori, proporsi))
 
-    # Score and normalize over the complete valid catalogue before allergy filtering.
-    skor_by_id, _, _ = hitung_skor_katalog(
-        menu_valid, target.nama_kategori, nama_prioritas
-    )
-
     settings = get_settings()
-    allow_unverified_demo = (
-        settings.APP_ENV.lower() == "demo" and settings.DEMO_MODE
-    )
-    hasil = []
-    for makanan, _, _ in menu_valid:
-        if not _lolos_alergi(
-            makanan, pilihan, allow_unverified_demo=allow_unverified_demo
-        ):
-            continue
-        hasil.append({"makanan": makanan, **skor_by_id[makanan.id_makanan]})
+    demo = settings.APP_ENV.lower() == "demo" and settings.DEMO_MODE
+    kandidat = [
+        makanan for makanan, _, _ in menu_valid
+        if _lolos_alergi(makanan, pilihan, allow_unverified_demo=demo)
+    ]
+    if not kandidat:
+        if not menu_valid:
+            return KatalogKosong('Tidak ada menu yang memenuhi syarat menu dan nutrisi.')
+        if pilihan and all(any(r.id_alergen in pilihan for r in m.kandungan_alergen)
+                           for m, _, _ in menu_valid):
+            return KatalogKosong('Semua menu yang memenuhi syarat mengandung alergen pilihan menurut katalog.')
+        return KatalogKosong('Bukti katalog belum cukup untuk menilai batasan alergen. ' + PESAN_KOSONG)
+    # Acuan min-max tetap seluruh katalog; hanya kandidat lolos yang diurutkan.
+    skor_by_id, _, _ = hitung_skor_katalog(menu_valid, target.nama_kategori, nama_prioritas)
+    hasil = [{"makanan": m, **skor_by_id[m.id_makanan]} for m in kandidat]
 
     hasil.sort(
         key=lambda item: (
@@ -245,7 +306,8 @@ def urutkan_katalog_kandidat(db: Session, permintaan) -> list:
 
 def filter_dan_rekomendasikan(db: Session, permintaan) -> list:
     """Filter/score via the shared engine, then return the application Top 3."""
-    return urutkan_katalog_kandidat(db, permintaan)[:3]
+    hasil = urutkan_katalog_kandidat(db, permintaan)
+    return hasil[:3] if hasil else hasil
 
 def demo_terminal():
     """Demo lokal menggunakan snapshot Excel dan database sementara di memori."""
@@ -277,7 +339,7 @@ def demo_terminal():
 
     print("=== DEMO CONTENT-BASED NUTRIREC ===")
     print("Data Excel; tanpa API dan tanpa mengubah database atau file sumber.")
-    print("Hasil bukan probabilitas, saran medis, atau jaminan keamanan alergi.")
+    print(PERINGATAN)
     try:
         records = baca_dataset(str(path))
         engine = create_engine("sqlite:///:memory:")
@@ -291,7 +353,7 @@ def demo_terminal():
             for r in records:
                 food = Makanan(id_makanan=int(r["A"]), nama_makanan=r["B"], deskripsi_porsi=r["G"] or "Tidak tersedia", sumber_data=r["N"] or "Tidak tersedia", versi_dataset="demo-excel")
                 food.informasi_gizi = InformasiGizi(kalori=r["C"], karbohidrat=r["D"], lemak=r["E"], protein=r["F"])
-                status = r["O"] if r["O"] in {"Terverifikasi", "Belum diverifikasi"} else "Belum diverifikasi"
+                status = BELUM
                 food.kandungan_alergen = [KandunganAlergen(id_alergen=ids[nama], status_verifikasi=status) for nama in parse_alergen_tercatat(r["M"])]
                 db.add(food)
             db.flush()

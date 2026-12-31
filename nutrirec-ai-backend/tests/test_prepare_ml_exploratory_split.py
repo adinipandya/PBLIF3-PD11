@@ -7,12 +7,13 @@ from pathlib import Path
 import pytest
 
 from scripts import prepare_ml_exploratory_split as split
+from scripts.catalog_paths import HISTORICAL_REVISI_CATALOG
 
 ROOT = Path(__file__).resolve().parents[2]
 RUN = ROOT / "data/survey_versions/survey-v001/processing/pd11-r2-cleanup-003"
 # This test verifies the immutable cleanup-003 manifest/hash from the historical
-# Revisi catalog. Runtime recommendation and current demo tests use Dataset_makanan_fix.xlsx.
-FOODS = ROOT / "nutrirec-ai-backend/data/Dataset_makanan_revisi.xlsx"
+# Exact historical Revisi snapshot is private; never substitute the active catalog.
+FOODS = HISTORICAL_REVISI_CATALOG
 
 
 @pytest.mark.skipif(

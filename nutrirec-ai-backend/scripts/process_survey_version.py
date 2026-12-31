@@ -1,6 +1,7 @@
 """Proses arsip snapshot survei secara offline dengan metadata identitas."""
 import argparse
 import csv
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -246,6 +247,8 @@ def main(argv=None):
     parser.add_argument("--foods", required=True)
     parser.add_argument("--run-id")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--authorization-status", choices=("NOT_VERIFIED", "USER_CONFIRMED_AUTHORIZATION_AND_METHODOLOGICAL_DECISIONS"), default="NOT_VERIFIED")
+    parser.add_argument("--authorization-scope", default="", help="Cakupan konfirmasi pengguna; bukan bukti consent independen")
     args = parser.parse_args(argv)
     try:
         if not args.dry_run and not args.run_id:
@@ -289,7 +292,10 @@ def main(argv=None):
             write_csv(output / "survey_excluded.csv", excluded, sorted(candidate_fields | {"alasan_pengecualian"}))
             (output / "survey_candidate_report.json").write_text(json.dumps(candidate_report, indent=2, ensure_ascii=False), encoding="utf-8")
             (output / "survey_candidate_report.md").write_text(laporan_markdown(report, candidate_report), encoding="utf-8")
-            result = {"status": "selesai", "run_id": args.run_id, "dataset_version": manifest["dataset_version"], "form_version": manifest["form_version"], "source_namespace": manifest["source_namespace"], "manifest_versi_sha256": digest(folder / "manifest.json"), "source_sha256": digest(folder / "source.xlsx"), "sidecar_sha256": digest(folder / "submission_identity_map.csv"), "foods_sha256": digest(args.foods), "aturan_identitas": vs.ATURAN, "aturan_pemetaan_persiapan": ps.VERSI_PEMETAAN, "aturan_seleksi": bc.VERSI_ATURAN, "jumlah_kiriman": len(responses), "jumlah_penilaian": len(ratings), "jumlah_kandidat": len(candidate), "jumlah_kandidat_eksploratif": len(candidate), "jumlah_kandidat_eksploratif_lolos": candidate_report["jumlah_kandidat_eksploratif_lolos"], "jumlah_kandidat_eksploratif_perlu_tinjau": candidate_report["jumlah_kandidat_eksploratif_perlu_tinjau"], "jumlah_pengecualian": len(excluded), "database_read_only_used": True, "siap_training": False, "output_sha256": {p.relative_to(stage).as_posix(): digest(p) for p in stage.rglob("*") if p.is_file()}}
+            catalog_version = report["dataset_makanan_version"]
+            if catalog_version in {"", "unknown", None}:
+                raise ValueError("Versi katalog aktif tidak dapat diverifikasi dari snapshot database")
+            result = {"status": "selesai", "run_id": args.run_id, "dataset_version": manifest["dataset_version"], "survey_version": manifest["dataset_version"], "form_version": manifest["form_version"], "source_namespace": manifest["source_namespace"], "catalog_version": catalog_version, "preprocessing_version": bc.VERSI_ATURAN, "manifest_versi_sha256": digest(folder / "manifest.json"), "source_sha256": digest(folder / "source.xlsx"), "sidecar_sha256": digest(folder / "submission_identity_map.csv"), "foods_sha256": digest(args.foods), "catalog_sha256": digest(args.foods), "aturan_identitas": vs.ATURAN, "aturan_pemetaan_persiapan": ps.VERSI_PEMETAAN, "aturan_seleksi": bc.VERSI_ATURAN, "authorization": {"status": args.authorization_status, "scope": args.authorization_scope, "basis": "user_confirmation" if args.authorization_status.startswith("USER_CONFIRMED") else "not_verified", "independently_verified": False}, "processing_timestamp_utc": datetime.now(timezone.utc).isoformat(), "jumlah_kiriman": len(responses), "jumlah_penilaian": len(ratings), "jumlah_kandidat": len(candidate), "jumlah_kandidat_eksploratif": len(candidate), "jumlah_kandidat_eksploratif_lolos": candidate_report["jumlah_kandidat_eksploratif_lolos"], "jumlah_kandidat_eksploratif_perlu_tinjau": candidate_report["jumlah_kandidat_eksploratif_perlu_tinjau"], "jumlah_pengecualian": len(excluded), "database_read_only_used": True, "siap_training": False, "output_sha256": {p.relative_to(stage).as_posix(): digest(p) for p in stage.rglob("*") if p.is_file()}}
             (stage / "processing_manifest.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
             if target.exists():
                 raise ValueError("run-id sudah ada; tidak boleh ditimpa")

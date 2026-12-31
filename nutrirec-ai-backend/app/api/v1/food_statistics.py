@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.allergen_review import BELUM, kategori_ditinjau
 from app.db.session import get_db
 from app.models.alergen import KandunganAlergen
 from app.models.makanan import InformasiGizi, Makanan
@@ -43,13 +44,14 @@ def statistik_katalog_makanan(db: Session = Depends(get_db)) -> dict:
         for kelompok, jumlah in kelompok_rows
     }
 
-    status_rows = db.execute(
-        select(KandunganAlergen.status_verifikasi, func.count())
-        .group_by(KandunganAlergen.status_verifikasi)
-    ).all()
-    status_verifikasi_alergen = {
-        status: jumlah for status, jumlah in status_rows
-    }
+    status_rows = db.execute(select(KandunganAlergen, Makanan.versi_dataset).join(Makanan))
+    status_verifikasi_alergen = Counter(
+        relasi.status_verifikasi
+        if relasi.status_verifikasi in {"Diperiksa pengelola", "Perlu pemeriksaan lanjutan"}
+        or kategori_ditinjau(relasi, versi) is not None
+        else BELUM
+        for relasi, versi in status_rows
+    )
 
     return {
         "total_makanan": total_makanan,

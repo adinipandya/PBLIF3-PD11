@@ -64,6 +64,13 @@ def test_csv_decimal_normalization(tmp_path):
     assert float(records[0]["F"]) == 12.6
 
 
+def test_csv_verification_claim_is_never_imported_as_verified(tmp_path):
+    path = write_catalog(tmp_path, [ROW])
+    record = baca_dataset(str(path))[0]
+    assert record["O"] == "Belum diverifikasi"
+    assert "status asal: Terverifikasi" in record["P"]
+
+
 def test_csv_unknown_allergen(tmp_path):
     row = ROW.copy()
     row[12] = "Tidak teridentifikasi"

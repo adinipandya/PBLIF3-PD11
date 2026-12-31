@@ -1,3 +1,4 @@
+
 """Dry-run-first synchronization of evidence-backed allergen verification."""
 
 import argparse
@@ -14,11 +15,13 @@ from sqlalchemy.engine import Connection
 project_root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(project_root))
 
+from app.core.allergen_review import kategori_ditinjau
 from app.core.config import get_settings
 from scripts.import_dataset import baca_dataset, parse_alergen_tercatat
+from scripts.catalog_paths import ACTIVE_FOOD_CATALOG
 
 
-DEFAULT_FILE = project_root.parent / "data" / "Dataset_makanan_fix.xlsx"
+DEFAULT_FILE = ACTIVE_FOOD_CATALOG
 VERIFICATION_SHEET = "Verifikasi Alergen"
 EVIDENCE_COLUMNS = {
     "sumber_bukti",
@@ -280,17 +283,15 @@ def _read_evidence_rows(path: Path) -> tuple[bool, list[EvidenceRow], list[str]]
                     raise ValueError(
                         f"baris {row_number}: ID PENGELOLA melebihi 100 karakter."
                     )
-                if status == "Terverifikasi" and not all(
-                    (
-                        evidence.bahan_penyebab,
-                        evidence.sumber_bukti,
-                        evidence.catatan_verifikasi,
-                    )
-                ):
+                if status == "Terverifikasi" and not all((
+                    evidence.bahan_penyebab, evidence.sumber_bukti, evidence.catatan_verifikasi,
+                    evidence.id_pengelola, evidence.waktu_verifikasi,
+                )):
                     evidence_rows.pop()
                     raise ValueError(
                         f"baris {row_number}: status Terverifikasi memerlukan "
-                        "bahan penyebab, sumber referensi, dan catatan verifikasi."
+                        "bahan penyebab, sumber referensi, dan catatan verifikasi "
+                        "beserta reviewer dan waktu verifikasi."
                     )
             except ValueError as exc:
                 errors.append(str(exc))
@@ -371,6 +372,13 @@ def build_sync_plan(conn: Connection, workbook_path: Path) -> SyncPlan:
             current["waktu_verifikasi"] = datetime.fromisoformat(verified_at)
         existing[(row["id_makanan"], row["id_alergen"])] = current
 
+    versions = {}
+    if not missing_columns:
+        versions = dict(conn.execute(text("SELECT id_makanan, versi_dataset FROM makanan")).all())
+    recorded = {}
+    for food_id, allergen_id in expected_pairs | existing.keys():
+        recorded.setdefault(food_id, set()).add(allergen_id)
+
     changes: list[PlannedChange] = []
     unchanged_count = 0
     ignored_pending_count = 0
@@ -426,6 +434,15 @@ def build_sync_plan(conn: Connection, workbook_path: Path) -> SyncPlan:
         if evidence.status_verifikasi == "Belum diverifikasi":
             ignored_pending_count += 1
             continue
+        if not missing_columns:
+            reviewed = kategori_ditinjau(evidence, versions.get(evidence.id_makanan))
+            if (reviewed is None or not reviewed <= allergens_by_id.keys()
+                    or reviewed & recorded[evidence.id_makanan]):
+                errors.append(
+                    f"Baris {evidence.row_number}: bukti, reviewer, waktu, persetujuan, "
+                    "versi dataset atau cakupan kategori tidak valid atau berkonflik."
+                )
+                continue
         previous = existing.get(pair)
         if previous is not None and all(
             previous.get(column) == value

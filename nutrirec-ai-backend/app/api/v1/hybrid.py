@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.core.allergen_review import PERINGATAN, PERINGATAN_DEMO
 from app.core.config import get_settings
 from app.schemas.hybrid import HasilHybridResponse
 from app.schemas.personalisasi import PermintaanPersonalisasi
@@ -48,12 +49,7 @@ def rekomendasi_hybrid_endpoint(
     except HybridScoringError as exc:
         logger.exception("Hybrid recommendation scores violated the response contract.")
         raise HTTPException(status_code=500, detail="Perhitungan skor rekomendasi gagal.") from exc
-    warning = EXPERIMENTAL_WARNING
     settings = get_settings()
-    if settings.APP_ENV.lower() == "demo" and settings.DEMO_MODE:
-        warning += (
-            " MODE DEMO: menu dengan alergen tercatat yang belum diverifikasi "
-            "dapat tampil; filter hanya mencocokkan daftar tercatat dan hasil "
-            "bukan pernyataan bebas alergen atau aman dikonsumsi."
-        )
+    demo = settings.APP_ENV.lower() == "demo" and settings.DEMO_MODE
+    warning = EXPERIMENTAL_WARNING + " " + (PERINGATAN_DEMO if demo else PERINGATAN)
     return HasilHybridResponse(**result, alpha=ALPHA, peringatan=warning)

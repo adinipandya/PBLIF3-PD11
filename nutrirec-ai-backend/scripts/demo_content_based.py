@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from app.core.allergen_review import PERINGATAN_DEMO
 from app.core.recommendation_rules import NUTRIENT_PRIORITIES  # noqa: E402
 from app.models.alergen import Alergen, KandunganAlergen  # noqa: E402
 from app.models.makanan import InformasiGizi, Makanan  # noqa: E402
@@ -20,7 +21,6 @@ from app.schemas.personalisasi import PermintaanPersonalisasi  # noqa: E402
 from app.services.makanan_service import (  # noqa: E402
     VERSI_ATURAN,
     _baca_nutrisi,
-    filter_dan_rekomendasikan,
     hitung_skor_katalog,
 )
 import app.services.makanan_service as recommender_service  # noqa: E402
@@ -43,6 +43,8 @@ def load_records(path: Path) -> tuple[list[dict], str]:
             raise ValueError("CSV katalog kosong.")
         mapping = {"A": "NO", "B": "NAMA", "C": "KALORI", "D": "KARBO", "E": "LEMAK", "F": "PROTEIN", "G": "PORSI", "M": "ALERGEN", "O": "STATUS AL."}
         headers = set(rows[0])
+        if "ALERGEN TERCATAT" in headers:
+            return baca_dataset(str(path)), hashlib.sha256(path.read_bytes()).hexdigest()
         if not set(mapping.values()).issubset(headers):
             raise ValueError("Header CSV wajib: NO,NAMA,KALORI,KARBO,LEMAK,PROTEIN,PORSI,ALERGEN,STATUS AL.")
         rows = [{key: row.get(column) for key, column in mapping.items()} for row in rows]
@@ -85,9 +87,8 @@ def build_catalog(rows):
                        versi_dataset=row.get("Q") or "fix-PD11-R1")
         food.informasi_gizi = InformasiGizi(id_makanan=food_id, kalori=calories,
                                              protein=protein, karbohidrat=carbs, lemak=fat)
-        status = row.get("O")
         food.kandungan_alergen = [KandunganAlergen(id_makanan=food_id,
-            id_alergen=ALERGEN_IDS[token], status_verifikasi=status or "Belum diverifikasi",
+            id_alergen=ALERGEN_IDS[token], status_verifikasi="Belum diverifikasi",
             bahan_penyebab=token) for token in tokens]
         foods.append(food)
     if len({food.id_makanan for food in foods}) != len(foods):
@@ -98,13 +99,12 @@ def build_catalog(rows):
 def calculate_details(foods, target, priority):
     valid = []
     for food in foods:
+        if food.id_makanan == recommender_service.ID_MENU_TIDAK_DIREKOMENDASIKAN:
+            continue
         nutrition = _baca_nutrisi(food)
         if nutrition is not None:
-            calories, proportions = nutrition
-            valid.append((food, calories, proportions))
-    details, low, high = hitung_skor_katalog(valid, target, priority)
-    return details, low, high
-
+            valid.append((food, *nutrition))
+    return hitung_skor_katalog(valid, target, priority)
 
 def run(dataset, target, priority, allergy, allergen_ids):
     if target not in TARGET_IDS or priority not in PRIORITY_IDS:
@@ -121,7 +121,6 @@ def run(dataset, target, priority, allergy, allergen_ids):
         raise ValueError("Jika tidak memiliki alergi, --alergen-ids harus kosong.")
     rows, digest = load_records(dataset)
     foods, invalid = build_catalog(rows)
-    details, minimum, maximum = calculate_details(foods, target, priority)
     by_category = {i: TargetKalori(id_target=i, nama_kategori=n) for n, i in TARGET_IDS.items()}
     priorities = {i: PrioritasNutrisi(id_prioritas=i, nama_prioritas=n) for n, i in PRIORITY_IDS.items()}
     allergens = {i: Alergen(id_alergen=i, nama_alergen=n, kata_kunci=n.lower()) for n, i in ALERGEN_IDS.items()}
@@ -136,15 +135,17 @@ def run(dataset, target, priority, allergy, allergen_ids):
     original_get = recommender_service.get_semua_makanan
     recommender_service.get_semua_makanan = lambda _db: foods
     try:
-        result = filter_dan_rekomendasikan(LocalCatalog(), Request())
+        eligible = recommender_service.urutkan_katalog_kandidat(LocalCatalog(), Request())
+        result = eligible[:3]
     finally:
         recommender_service.get_semua_makanan = original_get
-    eligible_count = sum(1 for f in foods if f.id_makanan in details)
+    details, minimum, maximum = calculate_details(foods, target, priority) if eligible else ({}, None, None)
+    eligible_count = sum(1 for f in foods if _baca_nutrisi(f) is not None)
     filtered = []
     selected = set(allergen_ids)
     if allergy == "memiliki":
         for food in foods:
-            if food.id_makanan not in details:
+            if any(row["makanan"].id_makanan == food.id_makanan for row in eligible):
                 continue
             links = food.kandungan_alergen
             if not links:
@@ -172,10 +173,11 @@ def run(dataset, target, priority, allergy, allergen_ids):
     payload = {"status": "ok" if recommendations else "kosong", "mode": "content_based", "versi_aturan": VERSI_ATURAN,
         "sumber_dataset": metadata, "input": {"target_kalori": target, "prioritas": priority, "status_alergi": allergy, "alergen_ids": allergen_ids},
         "ringkasan": {"jumlah_makanan_sumber": len(rows), "jumlah_makanan_bergizi_valid": eligible_count,
-            "jumlah_dikeluarkan_data_invalid": len(invalid), "jumlah_kandidat_sebelum_top3": sum(1 for f in foods if f.id_makanan in details and (allergy != "memiliki" or f.id_makanan not in {x['id_makanan'] for x in filtered})),
+            "jumlah_dikeluarkan_data_invalid": len(invalid), "jumlah_kandidat_sebelum_top3": len(eligible),
             "jumlah_hasil": len(recommendations), "rentang_normalisasi_prioritas": {"minimum": minimum, "maksimum": maximum}},
         "rekomendasi": recommendations, "dikeluarkan_alergi": filtered, "jumlah_dikeluarkan_alergi": len(filtered), "data_gizi_invalid": invalid,
-        "alasan_kosong": "Tidak ada kandidat setelah filter alergi wajib." if not recommendations else None,
+        "peringatan": PERINGATAN_DEMO,
+        "alasan_kosong": recommender_service.PESAN_KOSONG if not recommendations else None,
         "catatan": "Bobot 0,5/0,5 dan rasio Seimbang 15/55/30 adalah parameter prototipe. Skor CB bukan prediksi ML atau probabilitas keamanan alergi.",
         "aturan_prioritas": {"metode": "min_max_proporsi_energi_katalog_valid_sebelum_filter_alergi" if priority in NUTRIENT_PRIORITIES else "kedekatan_ke_rasio_prototipe_15_55_30", "rentang_katalog": {"minimum": minimum, "maksimum": maximum}}}
     return payload

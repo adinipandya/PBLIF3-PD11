@@ -12,7 +12,11 @@ from scripts import build_survey_candidate as bc
 
 
 @pytest.fixture
-def project(tmp_path):
+def project(tmp_path, monkeypatch):
+    # Deliberately mismatched catalog: all synthetic ratings must remain on hold.
+    catalog = {i: {"id_makanan": i, "nama": f"Other {i}", "versi_dataset": "fixture-v1"}
+               for i in range(1, 21)}
+    monkeypatch.setattr(pv, "baca_database_catalog", lambda: catalog)
     survey = tmp_path / "survey.xlsx"
     wb = Workbook(); ws = wb.active; ws.title = "Form Responses 1"
     ws.append(ps.REQUIRED_COLUMNS + [f"{i}. {n}" for i, n in enumerate(ps.MAPELANGGAN_MAKANAN, 1)])

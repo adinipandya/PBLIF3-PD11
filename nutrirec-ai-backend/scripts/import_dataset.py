@@ -3,7 +3,7 @@ scripts/import_dataset.py
 Skrip impor dataset makanan dari file Excel ke database MySQL.
 
 Cara pakai:
-  python scripts/import_dataset.py --file ../data/Dataset_makanan.xlsx
+  python scripts/import_dataset.py --file ../data/DatasetMakanan.csv --dry-run
 
 Fitur:
   - Membaca sheet "Dataset" dari Excel
@@ -148,7 +148,9 @@ def baca_dataset_csv(csv_path: str) -> list[dict]:
             record["N"] = "DatasetMakanan.csv (referensi asal tidak dicantumkan)"
 
             # Label CSV bukan bukti verifikasi per relasi.
-            record["P"] = "Status pada CSV: " + record["O"]
+            status_asal = record["O"]
+            record["P"] = f"{Path(csv_path).name}, baris {line}, status asal: {status_asal}"
+            record["O"] = "Belum diverifikasi"
 
             # Tidak teridentifikasi bukan berarti bebas alergen.
             if record["M"].casefold() == "tidak teridentifikasi":
@@ -268,7 +270,7 @@ def parse_alergen_tercatat(teks: str | None) -> list[str]:
     hasil = []
 
     for bagian in re.split(r"[;,]", teks):
-        bahan = bagian.strip().lower()
+        bahan = re.sub(r"\s*([/-])\s*", r"\1", " ".join(bagian.casefold().split()))
 
         if not bahan:
             continue
@@ -300,7 +302,7 @@ def tambahkan_relasi_alergen_baru(
 ) -> int:
     """Insert only new pairs; never replace existing verification data."""
     ditambahkan = 0
-    for nama_alergen in alergen_list:
+    for nama_alergen in dict.fromkeys(alergen_list):
         alergen = alergen_db[nama_alergen]
         if db.get(KandunganAlergen, (id_makanan, alergen.id_alergen)) is not None:
             continue

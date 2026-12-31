@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.core.allergen_review import PERINGATAN, PERINGATAN_DEMO
 from app.core.config import get_settings
 from app.schemas.personalisasi import PermintaanPersonalisasi
 from app.schemas.rekomendasi import HasilRekomendasiResponse, KandidatRekomendasiResponse
@@ -75,13 +76,11 @@ def rekomendasi_content_based(
         versi_aturan=VERSI_ATURAN,
         jumlah_kandidat=len(items),
         kandidat=items,
-        pesan_kosong=None if items else KONDISI_TIDAK_KOSONG_MSG,
+        pesan_kosong=None if items else getattr(kandidat, 'pesan', KONDISI_TIDAK_KOSONG_MSG),
+        peringatan=PERINGATAN,
     )
     settings = get_settings()
     if settings.APP_ENV.strip().lower() == "demo" and settings.DEMO_MODE:
-        hasil.peringatan = (
-            "MODE DEMO: catatan alergen yang belum diverifikasi dapat ditampilkan. "
-            "Hasil bukan pernyataan bebas alergen, aman dikonsumsi, atau saran medis."
-        )
+        hasil.peringatan = PERINGATAN_DEMO
 
     return hasil

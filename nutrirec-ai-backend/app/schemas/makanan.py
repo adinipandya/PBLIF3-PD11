@@ -31,6 +31,11 @@ class AlergenRingkas(BaseModel):
     nama_alergen: str
     status_verifikasi: str
     bahan_penyebab: Optional[str] = None
+    status_sumber: Optional[str] = None
+    sumber_katalog: Optional[str] = None
+    url_sumber_katalog: Optional[str] = None
+    tanggal_telaah_sumber: Optional[str] = None
+    catatan_sumber: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -34,3 +34,18 @@ def test_importer_preserves_existing_verification_and_only_adds_missing_pair(
     new_relation = db.get(KandunganAlergen, (3, allergens["Ayam"].id_alergen))
     assert new_relation.status_verifikasi == "Belum diverifikasi"
     assert db.query(KandunganAlergen).filter_by(id_makanan=3).count() == 3
+
+
+def test_legacy_import_does_not_replace_unlisted_pairs(seed_makanan, monkeypatch, food_csv):
+    from sqlalchemy.orm import Session
+    from scripts import import_dataset_backup as legacy
+    from scripts.import_dataset import baca_dataset
+
+    row = baca_dataset(str(food_csv))[2]
+    row.update(M='ayam; Ayam', O='Terverifikasi')
+    monkeypatch.setattr(legacy, 'baca_dataset', lambda _: [row])
+    monkeypatch.setattr(legacy, 'SessionLocal', lambda: Session(bind=seed_makanan.connection()))
+    legacy.jalankan_impor('fixture.xlsx')
+    links = seed_makanan.query(KandunganAlergen).filter_by(id_makanan=3).all()
+    assert {link.id_alergen for link in links} == {1, 2, 3}
+    assert all(link.status_verifikasi == 'Belum diverifikasi' for link in links)
